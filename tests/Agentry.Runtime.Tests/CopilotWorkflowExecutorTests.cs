@@ -1,5 +1,7 @@
+using System.Runtime.InteropServices;
 using Agentry.Orchestration.Agents;
 using Agentry.Runtime.Execution;
+using Agentry.Runtime.Workspaces;
 using GitHub.Copilot;
 using GitHub.Copilot.Rpc;
 using Microsoft.Extensions.AI;
@@ -9,6 +11,62 @@ namespace Agentry.Runtime.Tests;
 [TestClass]
 public sealed class CopilotWorkflowExecutorTests
 {
+    [TestMethod]
+    [DoNotParallelize]
+    public void CreateClientOptions_ShouldUseBundledRuntimeAndOmitTelemetry_WhenHostEnvironmentHasOverrides()
+    {
+        // Arrange
+        var root = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        var workspace = new GitWorkspace(root, "agentry/test", "base", root);
+        var originalPath = Environment.GetEnvironmentVariable("COPILOT_CLI_PATH");
+        var originalTelemetry = Environment.GetEnvironmentVariable("OTEL_INSTRUMENTATION_GENAI_CAPTURE_CONTENT");
+        Environment.SetEnvironmentVariable("COPILOT_CLI_PATH", Path.Combine(root, "unrelated-copilot"));
+        Environment.SetEnvironmentVariable("OTEL_INSTRUMENTATION_GENAI_CAPTURE_CONTENT", "SPAN_ONLY");
+
+        try
+        {
+            // Act
+            var options = CopilotWorkflowExecutor.CreateClientOptions(workspace);
+
+            // Assert
+            var connection = options.Connection as ChildProcessRuntimeConnection
+                ?? throw new AssertFailedException("Expected an owned stdio connection.");
+            var environment = connection.Environment
+                ?? throw new AssertFailedException("Expected an explicit child environment.");
+            var executable = OperatingSystem.IsWindows() ? "copilot.exe" : "copilot";
+            Assert.AreEqual(Path.Combine(
+                AppContext.BaseDirectory, "runtimes", RuntimeInformation.RuntimeIdentifier, "native", executable),
+                connection.Path);
+            Assert.IsFalse(environment.ContainsKey("COPILOT_CLI_PATH"));
+            Assert.IsFalse(environment.ContainsKey("OTEL_INSTRUMENTATION_GENAI_CAPTURE_CONTENT"));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("COPILOT_CLI_PATH", originalPath);
+            Environment.SetEnvironmentVariable("OTEL_INSTRUMENTATION_GENAI_CAPTURE_CONTENT", originalTelemetry);
+        }
+    }
+
+    [TestMethod]
+    public async Task CreateClientOptions_ShouldUseSignedInUser_WhenCreatingClientForWorkspace()
+    {
+        // Arrange
+        var root = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        var workspace = new GitWorkspace(
+            Path.Combine(root, "worktree"), "agentry/test", "base", Path.Combine(root, "evidence"));
+
+        // Act
+        var options = CopilotWorkflowExecutor.CreateClientOptions(workspace);
+
+        // Assert
+        await using var client = new CopilotClient(options);
+        Assert.AreEqual(CopilotClientMode.CopilotCli, options.Mode);
+        Assert.IsTrue(options.UseLoggedInUser);
+        Assert.IsNull(options.BaseDirectory);
+        Assert.AreEqual(workspace.Path, options.WorkingDirectory);
+        Assert.IsFalse(Directory.Exists(root), "Constructing the client must not start a runtime or create state.");
+    }
+
     [TestMethod]
     [DataRow("workspace_read_file", false, true)]
     [DataRow("unregistered_tool", false, false)]

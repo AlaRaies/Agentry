@@ -113,9 +113,15 @@ The runtime uses the native MAF `GitHubCopilotAgent` adapter and the existing
 `SoftwareDevelopmentWorkflow`. Each role defaults to the user-selected
 `fusion` alias; no concrete model or routing tier is forced. Models are
 configurable independently. GitHub authentication comes from the logged-in
-user running the host. A fresh, owned Copilot stdio runtime starts only for
+user running the host or a supported host-supplied Copilot token. The client
+uses CLI-compatible mode and the host's default Copilot home and keychain;
+this is for a trusted local, single-account host, not a multi-user service. A fresh,
+owned Copilot stdio runtime starts only for
 an admitted coding run, not at application startup. It does not attach to
-the assistant's current CLI session. The pinned SDK's permission-decision
+the assistant's current CLI session. The runtime references Copilot SDK
+1.0.34 explicitly and launches its bundled 1.0.112 executable by path,
+ignoring inherited `COPILOT_CLI_PATH`; the interactive CLI is not replaced.
+The pinned SDK's permission-decision
 types are experimental; acknowledgement is scoped to the adapter and its
 permission tests.
 
@@ -144,9 +150,9 @@ CLI secret-management behavior depends on the CLI version.
 Starting this setup does not invoke a model. Execution defaults to disabled;
 an authenticated POST returns 503 until explicitly enabled. To authorize a
 real task later, first commit the runner setup and target changes, authenticate
-Copilot for the host account, review the workspace/tool boundary below, and
-restart with `Runtime__EnableExecution=true`. This implementation/validation
-did not perform a paid model call or self-modifying run.
+Copilot for the host process, review the workspace/tool boundary below, and
+restart with `Runtime__EnableExecution=true`. The SDK runtime uses the host
+account's stored login, not the current interactive conversation.
 
 The AppHost forwards these optional `Runtime__*` settings: `EnableExecution`,
 `DeveloperModel`, `TesterModel`, `ValidatorModel`, `QueueCapacity`,
@@ -210,7 +216,9 @@ summary. Agents still decide which checks and tools their task needs.
 
 The default private data root is `.agentry`, excluded from Git. Worktrees are
 under `worktrees\<run-id>`; reports and the returned `attempt.json` are under
-`runs\<run-id>`. Agent artifact references are not automatically fetched.
+`runs\<run-id>`. The owned Copilot client uses the host's Copilot home rather
+than a private per-run SDK data directory to access the signed-in account.
+Agent artifact references are not automatically fetched.
 Failed runs retain whatever workspace/reports were already created; a
 successful executor return is required to save its attempt. There is no
 automatic commit, push, merge, workspace deletion or disk-retention cleanup.
@@ -222,29 +230,65 @@ a fresh retry, not automatic checkpoint recovery.
 restore/build/test can execute repository code with the host account's
 permissions, read its files and access the network. A compromised repository
 or agent is not isolated by the tool allowlist. Do not expose this service
-publicly or use it for untrusted workloads. The runtime access key is removed
-from owned command/Copilot child-process environments, but this is not a
+publicly or use it for untrusted workloads. The runtime access key and inherited Copilot runtime override are removed
+from the owned Copilot child-process environment. Inherited `OTEL_*` and
+`COPILOT_OTEL_*` settings are also removed to avoid automatically exporting
+agent content; this does not override organization-managed policies.
+This filtering is not a
 substitute for a future sandbox and credential/network isolation policy.
 
 ### Verified setup and remaining acceptance
 
 The complete solution builds with zero warnings/errors and passes formatting.
-There are 56 passing regressions: 29 library tests through controlled clients/
-native MAF and 27 runtime tests covering transport/auth, admission, lifecycle,
-permission decisions and actual Git workspace-tool boundaries.
+There are 58 passing regressions: 29 library tests through controlled clients/
+native MAF and 29 runtime tests covering transport/auth, admission, lifecycle,
+permission decisions, SDK client construction, runtime/telemetry overrides
+and actual Git workspace-tool boundaries.
 
 Aspire startup/readiness was verified with the installed CLI 13.6.5 and
 generated Aspire 17.0.0 packages. Against the actual HTTPS runtime:
 health returned 200, an unauthenticated trigger 401, an authenticated disabled
 trigger 503 and unknown-run lookup 404. The validation AppHost was stopped.
-No live model inference or dogfooding task was performed.
+
+The first authorized dogfooding submission targeted the core-only subset of
+S1-06 at pinned runner commit `b236925`, with a 300-second run deadline,
+60-second command deadlines and no automatic reruns. The host became healthy,
+accepted the request and created an isolated worktree. Run
+`b2509ffd-c554-4aae-be9c-2ecea1dd9f48` then failed at SDK construction before
+client startup, model inference, file edits or check reports: Empty mode
+required an explicit `BaseDirectory`. A regression reproduced that exact
+constructor exception; the initial fix supplied a private data directory
+per run but did not make the signed-in credentials available.
+The owned AppHost was stopped. The corrected configuration has not been
+successfully live-accepted; this is failed acceptance plus a controlled fix,
+not a successful coding workflow.
+
+An authorized retry failed with a protocol mismatch. A later startup-only
+comparison established the cause: `COPILOT_CLI_PATH` from the interactive
+session directed SDK 1.0.14 to the newer installed CLI, not to its compatible
+bundled runtime. The previous diagnosis blaming the bundled runtime was
+incorrect. The SDK was updated to 1.0.34 and runtime selection was pinned;
+the real bundled runtime handshake now succeeds despite that override, without
+a model request. The authentication status of this host was false.
+At the user's request, a subsequent single bounded retry invoked the actual
+workflow executor directly against a clean disposable snapshot. It reached
+the first developer step, but model resolution failed because the session
+had no authentication information or custom provider. No agent edits or
+check reports were produced. The exact exception is retained privately.
+Startup-only comparisons found that Empty mode disables system keychain access
+and that the private Copilot home did not find the existing login. With user
+approval, Agentry now uses CLI-compatible mode and the default Copilot home.
+The actual Agentry client now reports authenticated on this host in a
+startup-only check, without a model request. Inherited content-capturing SDK
+telemetry is filtered. This is not a successful coding workflow.
 
 The host provides run-level polling and safe run metadata logs/OTLP spans,
 not the reusable workflow catalog, active-step/invocation inventory, live
 event feed or agent graph. Aspire's resource graph is not workflow/agent
 visualization. Those Sprint 1 deliverables and real-agent acceptance remain
-open. The intended first dogfooding task is the separately approved small
-catalog slice, after the runner is committed/pinned and the task authorized.
+open. The authorized first task is the small core catalog slice. DI/runtime
+registration remains a separate contract decision; catalog implementation and
+successful live execution are still pending.
 
 ## Responsibilities inside the library
 

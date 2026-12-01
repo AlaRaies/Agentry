@@ -31,6 +31,15 @@ Each run uses one pinned branch/worktree, with execution explicitly opt-in.
 Controlled tests and actual host startup/auth checks pass; no live model run,
 catalog or active-agent UI acceptance is claimed. See the layer README for
 configuration, trigger instructions and the trusted-local/no-OS-sandbox limit.
+The first authorized, bounded S1-06 catalog submission failed before model
+inference because restricted Copilot mode required an explicit private state
+directory. That startup configuration is now regression-tested; no live retry
+completed the catalog. A second attempt failed because the SDK inherited the
+interactive CLI path and started an incompatible runtime. SDK 1.0.34 now
+selects its bundled runtime explicitly and passes a startup-only handshake.
+The actual host client now reports authenticated with the existing local account
+in a startup-only check; live execution remains unverified. No successful catalog implementation
+or live-agent acceptance is claimed.
 
 The repository layout is agreed: production projects under src, tests under
 tests, technical documentation under docs and Copilot instructions under

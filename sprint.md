@@ -128,12 +128,12 @@ require all providers to expose their internal tools/tokens.
 | S1-03 | Agree the implementation contracts and setup | Public authoring/execution/query/event contracts, concrete projects, compatible dependencies, agent ownership and host/UI are approved | In progress | First-workflow contracts and subsequent default agents/native Copilot fusion runtime/Aspire setup approved; catalog, reusable observation and live UI contracts remain open |
 | S1-04 | Implement code-first workflow authoring | Agentry constructs the needed native MAF graph internally; handoffs and conditional rework are expressible without caller MAF graph wiring | In progress | Approved subset implemented: AIWorkflowBuilder validates/freezes outcome routes; AIWorkflow compiles and executes a native MAF graph; no catalog/UI acceptance claimed |
 | S1-05 | Implement both agent-binding modes | Supplied agents and IChatClient-configured agents participate in steps with explicit client/session ownership and cancellation | In progress | Both WorkflowAgent constructors exercised through MAF with controlled chat responses; tools remain agent-selected; default session handling delegated to backend; shared binding serializes calls; broader factory policies remain open |
-| S1-06 | Implement the workflow catalog | Multiple definitions can be registered, listed and selected; registration has no execution side effects | Pending | Requires S1-03; agree identities, input metadata and duplicate behavior |
+| S1-06 | Implement the workflow catalog | Multiple definitions can be registered, listed and selected; registration has no execution side effects | Pending | Core-only catalog dogfooding task authorized: ordinal IDs, duplicate rejection and explicit unknown IDs; first submission failed before agent execution, producing no catalog changes. DI/input metadata decisions remain open |
 | S1-07 | Implement execution tracking and observation | Runs, repeated step executions and agent invocations have correlated state queries/live events, including opaque supplied agents | Pending | Host-only bounded run queue/snapshots now exist; reusable run/step/invocation tracking and snapshot/feed contracts remain unimplemented; requires S1-04, S1-05 and S1-06 |
 | S1-08 | Register the default development workflow | Develop/test/validate and bounded rework use the public API, real result contracts and the normal registration/execution path | In progress | Library definition implemented through the public builder; Dev/Test/Validate and all rework branches, exhaustion and saved-attempt retry verified; catalog registration and live role/tool/task acceptance still pending |
 | S1-09 | Integrate live execution visualization | Approved host/UI shows multiple actual runs and their active agents, with correlated diagnostic telemetry | Pending | Requires S1-07 and S1-08, using host/UI approved in S1-03; report capability gaps rather than substitute static graphs |
-| S1-10 | Verify reusable behavior through the real engine | Focused tests cover bindings, catalog, routing/handoffs, state, opaque agents, concurrency, failures and cancellation through Agentry | In progress | 56 cases pass: 29 library cases with controlled chat/native MAF and 27 host/auth/admission/lifecycle/permission/Git tool cases; catalog/active-state/live-provider/UI checks remain pending |
-| S1-11 | Perform opt-in real-agent acceptance | An approved disposable development task produces real artifacts and independent test evidence; its active agents/runs are visible live | Pending | Requires S1-08 and S1-09; explicit service opt-in, provider/tool policy and workspace authorization; no live success inferred from controlled outputs |
+| S1-10 | Verify reusable behavior through the real engine | Focused tests cover bindings, catalog, routing/handoffs, state, opaque agents, concurrency, failures and cancellation through Agentry | In progress | 58 cases pass: 29 library cases and 29 host cases, including bundled runtime/telemetry selection. Actual client startup reports authenticated; catalog/active-state/live-provider/UI checks remain pending |
+| S1-11 | Perform opt-in real-agent acceptance | An approved disposable development task produces real artifacts and independent test evidence; its active agents/runs are visible live | Pending | Bounded S1-06 attempts failed before successful model execution; no agent edits, checks or live/UI success claimed |
 | S1-12 | Review and close the foundations | Scoped build/tests/format checks, documented evidence, usable examples and limitations satisfy the sprint acceptance | Pending | Requires S1-10 and S1-11; do not close while live execution/UI acceptance is blocked |
 
 ### Acceptance
@@ -165,11 +165,30 @@ require all providers to expose their internal tools/tokens.
 
 - Completed: 2 of 12 items. The approved authoring/reference-workflow slice
   is implemented; the broader acceptance of these items remains open.
-- Current evidence: 56 regressions pass; full build has zero warnings/errors
+- Current evidence: 58 regressions pass; full build has zero warnings/errors
   and formatting passes. Default role presets and a native Copilot-backed
   runtime are implemented. Actual Aspire startup/readiness and HTTPS
   health/auth/disabled-trigger checks passed; the validation AppHost stopped.
-  No paid model run or self-modifying task was executed.
+  One authorized S1-06 submission at pinned runner `b236925` failed before
+  SDK startup/model inference because Empty mode lacked an explicit private
+  data directory. The constructor failure was reproduced; the initial private
+  directory fix did not provide the signed-in credentials. No agent edits or successful task result;
+  the owned AppHost stopped.
+- One authorized retry failed on a protocol mismatch. Startup-only probes
+  showed SDK 1.0.14 inherited `COPILOT_CLI_PATH` and started the newer installed
+  CLI; its bundled runtime successfully handshakes. The previous claim that
+  the bundled runtime was mismatched was incorrect. SDK 1.0.34 now explicitly
+  starts its bundled runtime and filters inherited content-capturing telemetry;
+  startup handshake passed without inference, but authentication reported false.
+- A further user-requested retry invoked the actual workflow executor against
+  disposable snapshot `de5c77c`, with a 300-second deadline. It reached the
+  developer step, then model resolution failed because the session had no
+  authentication information or custom provider. No code edits or check
+  reports resulted. Startup-only comparisons traced credential discovery to
+  Empty mode disabling the system keychain and the per-run home not finding the
+  existing login. The approved local setup now uses CLI-compatible mode and
+  the host's default Copilot home. The actual Agentry client reports
+  authenticated in a startup-only check; live agent acceptance remains pending.
 - Blockers: Catalog/observation contracts, live UI integration and the live
   acceptance task/setup remain open. Parallel DevUI and SignalR/graph
   research is documented in the layer README; runtime checks remain required.
@@ -187,8 +206,9 @@ acceptance. Catalog registration, active-run tracking and UI remain unfinished.
 
 ### Next slice proposal - workflow catalog and registration
 
-**Status:** Proposed first dogfooding task, not implementation approval. This advances
-S1-06 and the registration portion of S1-08 within the existing library.
+**Status:** Core-only S1-06 task authorized for one bounded dogfooding attempt.
+The attempt failed at SDK construction before any agent ran; no catalog code
+was produced. The broader DI/host registration portion of S1-08 remains proposed.
 
 The approved prerequisite setup is implemented: library-owned default
 develop/test/validate definitions, configurable `fusion` models, an authenticated
@@ -199,11 +219,14 @@ The current host has one active worker and run-level polling only. It is not
 an OS sandbox, workflow catalog, event feed or live agent viewer. See the
 layer README for limits, setup and private evidence handling.
 
-Before submitting a live catalog task, review/commit this runner setup and
-authorize the task, Copilot usage and workspace. The assistant will trigger
-Agentry's real workflow and inspect its output, not substitute assistant
-subagents for Dev/Test/Validate. Live acceptance/UI work remains tracked
-separately rather than inferred from the controlled regressions.
+The runner setup was committed as `b236925`. The user authorized a small
+current-sprint task with limited usage. Exactly one real HTTP run was submitted
+with a five-minute deadline and no automatic reruns. Its isolated branch is
+`agentry/b2509ffdc5544aaebe9c2ecea1dd9f48`; it has no agent changes. The missing
+SDK data-directory fix is verified without model calls, but a corrected live
+run remains unverified. Dev/Test/Validate were not replaced with assistant
+subagents or manually implemented catalog code. Live acceptance/UI work remains
+tracked separately rather than inferred from controlled regressions.
 
 **Goal:** A host registers multiple Agentry workflow definitions, lists the
 available definitions/topology and selects one by identity for normal execution.

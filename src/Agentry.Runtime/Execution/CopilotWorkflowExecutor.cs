@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using Agentry.Orchestration;
 using Agentry.Orchestration.Agents;
@@ -24,25 +25,7 @@ public sealed class CopilotWorkflowExecutor(
         var workspace = await workspaces.CreateAsync(runId, cancellationToken);
         logger.LogInformation("Prepared branch {Branch} for run {RunId}", workspace.Branch, runId);
         using var tools = new WorkspaceTools(workspace, commands);
-        var environment = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-
-        foreach (DictionaryEntry variable in Environment.GetEnvironmentVariables())
-        {
-            environment[(string)variable.Key] = variable.Value?.ToString() ?? string.Empty;
-        }
-
-        environment.Remove("Runtime__ApiKey");
-        environment.Remove("Parameters__agentry-api-key");
-        environment.Remove("Parameters__agentry_api_key");
-        var connection = RuntimeConnection.ForStdio();
-        connection.Environment = environment;
-        await using var client = new CopilotClient(new CopilotClientOptions
-        {
-            Mode = CopilotClientMode.Empty,
-            Connection = connection,
-            WorkingDirectory = workspace.Path,
-            UseLoggedInUser = true,
-        });
+        await using var client = new CopilotClient(CreateClientOptions(workspace));
         await client.StartAsync(cancellationToken);
         var definitions = SoftwareDevelopmentAgents.Define(
             options.Value.DeveloperModel, options.Value.TesterModel, options.Value.ValidatorModel);
@@ -80,6 +63,42 @@ public sealed class CopilotWorkflowExecutor(
                 await agent.DisposeAsync();
             }
         }
+    }
+
+    public static CopilotClientOptions CreateClientOptions(GitWorkspace workspace)
+    {
+        var environment = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (DictionaryEntry variable in Environment.GetEnvironmentVariables())
+        {
+            var name = (string)variable.Key;
+
+            if (name.StartsWith("OTEL_", StringComparison.OrdinalIgnoreCase) ||
+                name.StartsWith("COPILOT_OTEL_", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            environment[name] = variable.Value?.ToString() ?? string.Empty;
+        }
+
+        environment.Remove("Runtime__ApiKey");
+        environment.Remove("Parameters__agentry-api-key");
+        environment.Remove("Parameters__agentry_api_key");
+        environment.Remove("COPILOT_CLI_PATH");
+        var executable = OperatingSystem.IsWindows() ? "copilot.exe" : "copilot";
+        var runtimePath = Path.Combine(
+            AppContext.BaseDirectory, "runtimes", RuntimeInformation.RuntimeIdentifier, "native", executable);
+        var connection = RuntimeConnection.ForStdio(runtimePath);
+        connection.Environment = environment;
+
+        return new CopilotClientOptions
+        {
+            Mode = CopilotClientMode.CopilotCli,
+            Connection = connection,
+            WorkingDirectory = workspace.Path,
+            UseLoggedInUser = true,
+        };
     }
 
     public static SessionConfig CreateSessionConfig(
