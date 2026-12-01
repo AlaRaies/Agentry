@@ -173,6 +173,7 @@ public sealed class SoftwareDevelopmentWorkflowTests
 
         // Assert
         Assert.AreSame(failure, exception.InnerException);
+        StringAssert.Contains(exception.Message, "'develop'");
     }
 
     [TestMethod]

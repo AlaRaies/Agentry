@@ -1,6 +1,7 @@
 using Agentry.Orchestration;
 using Agentry.Runtime.Configuration;
 using Agentry.Runtime.Execution;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
@@ -68,6 +69,31 @@ public sealed class RunCoordinatorTests
     }
 
     [TestMethod]
+    public async Task ExecuteAsync_ShouldLogTheOriginalException_WhenTheExecutorFails()
+    {
+        // Arrange
+        var failure = new InvalidOperationException("Controlled executor failure.");
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var executor = new ControlledExecutor((_, _, _) =>
+        {
+            entered.TrySetResult();
+            throw failure;
+        });
+        var logger = new RecordingLogger<RunCoordinator>();
+        using var coordinator = new RunCoordinator(executor, Options.Create(new RuntimeOptions()), logger);
+        Assert.IsTrue(coordinator.TryStart("Controlled task.", out _));
+
+        // Act
+        await coordinator.StartAsync(CancellationToken.None);
+        await entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        await coordinator.StopAsync(CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(10));
+
+        // Assert
+        var error = logger.Entries.Single(entry => entry.Level == LogLevel.Error);
+        Assert.AreSame(failure, error.Exception);
+    }
+
+    [TestMethod]
     public async Task StopAsync_ShouldCancelQueuedRunsWithoutStartingThem_WhenTheHostStops()
     {
         // Arrange
@@ -124,5 +150,23 @@ internal sealed class ControlledExecutor(
     public Task<WorkflowExecution> ExecuteAsync(Guid runId, string task, CancellationToken cancellationToken)
     {
         return execute(runId, task, cancellationToken);
+    }
+}
+
+internal sealed class RecordingLogger<T> : ILogger<T>
+{
+    private readonly System.Collections.Concurrent.ConcurrentQueue<(LogLevel Level, Exception? Exception)> _entries = new();
+
+    public IReadOnlyCollection<(LogLevel Level, Exception? Exception)> Entries => _entries.ToArray();
+
+    public IDisposable? BeginScope<TState>(TState state)
+        where TState : notnull => null;
+
+    public bool IsEnabled(LogLevel logLevel) => true;
+
+    public void Log<TState>(
+        LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+    {
+        _entries.Enqueue((logLevel, exception));
     }
 }

@@ -142,23 +142,28 @@ public sealed class RunCoordinator : BackgroundService
                 };
             }
         }
-        catch (OperationCanceledException) when (deadline.IsCancellationRequested)
+        catch (OperationCanceledException exception) when (deadline.IsCancellationRequested)
         {
+            var status = stoppingToken.IsCancellationRequested ? RunStatus.Cancelled : RunStatus.TimedOut;
+            activity?.SetStatus(ActivityStatusCode.Error, status.ToString());
+            activity?.AddException(exception);
+            _logger.LogWarning(exception, "Workflow run {RunId} ended with {Status}", entry.Id, status);
+
             lock (_sync)
             {
-                entry.Status = stoppingToken.IsCancellationRequested ? RunStatus.Cancelled : RunStatus.TimedOut;
+                entry.Status = status;
             }
         }
         catch (Exception exception)
         {
             activity?.SetStatus(ActivityStatusCode.Error, "workflow-failed");
-            _logger.LogError("Workflow run {RunId} failed with {FailureType}", entry.Id, exception.GetType().Name);
+            activity?.AddException(exception);
+            _logger.LogError(exception, "Workflow run {RunId} failed", entry.Id);
 
             lock (_sync)
             {
                 entry.Status = RunStatus.Failed;
                 entry.FailureCode = "workflow-failed";
-                entry.Failure = exception;
             }
         }
         finally
@@ -189,6 +194,5 @@ public sealed class RunCoordinator : BackgroundService
         internal DateTimeOffset? FinishedAt { get; set; }
         internal WorkflowExecution? Result { get; set; }
         internal string? FailureCode { get; set; }
-        internal Exception? Failure { get; set; }
     }
 }

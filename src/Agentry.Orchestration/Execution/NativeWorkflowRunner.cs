@@ -16,11 +16,18 @@ internal static class NativeWorkflowRunner
             BuildWorkflow(definition), state, cancellationToken: cancellationToken).ConfigureAwait(false);
         cancellationToken.ThrowIfCancellationRequested();
 
-        var failure = run.OutgoingEvents.OfType<ExecutorFailedEvent>().FirstOrDefault();
+        var events = run.OutgoingEvents.ToList();
 
-        if (failure is not null)
+        if (events.OfType<ExecutorFailedEvent>().FirstOrDefault() is { } stepFailure)
         {
-            throw new InvalidOperationException($"Workflow '{definition.Id}' failed during step execution.", failure.Data);
+            throw new InvalidOperationException(
+                $"Workflow '{definition.Id}' failed in step '{stepFailure.ExecutorId}'.", stepFailure.Data);
+        }
+
+        if (events.OfType<WorkflowErrorEvent>().FirstOrDefault() is { } workflowFailure)
+        {
+            throw new InvalidOperationException(
+                $"Workflow '{definition.Id}' failed outside a step.", workflowFailure.Exception);
         }
 
         if (state.Status is not { } status)
