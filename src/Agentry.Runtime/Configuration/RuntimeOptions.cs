@@ -10,12 +10,6 @@ public sealed class RuntimeOptions
 
     public string DataPath { get; set; } = "";
 
-    public string DeveloperModel { get; set; } = "fusion";
-
-    public string TesterModel { get; set; } = "fusion";
-
-    public string ValidatorModel { get; set; } = "fusion";
-
     public int QueueCapacity { get; set; } = 4;
 
     public int RetainedRuns { get; set; } = 20;

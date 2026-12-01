@@ -1,8 +1,10 @@
 using System.Text.Json.Serialization;
 using Agentry.Runtime;
+using Agentry.Runtime.Agents;
 using Agentry.Runtime.Configuration;
 using Agentry.Runtime.Endpoints;
 using Agentry.Runtime.Execution;
+using Agentry.Runtime.Providers.GitHubCopilot;
 using Agentry.Runtime.Workspaces;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -14,9 +16,6 @@ builder.Services.AddOptions<RuntimeOptions>()
     .BindConfiguration("Runtime")
     .Validate(options => !string.IsNullOrWhiteSpace(options.ApiKey) && options.ApiKey.Length >= 32,
         "Configure Runtime:ApiKey using host secret configuration (at least 32 characters).")
-    .Validate(options => !string.IsNullOrWhiteSpace(options.DeveloperModel) &&
-        !string.IsNullOrWhiteSpace(options.TesterModel) && !string.IsNullOrWhiteSpace(options.ValidatorModel),
-        "Configure a model for each coding role.")
     .Validate(options => !string.IsNullOrWhiteSpace(options.RepositoryPath) && !string.IsNullOrWhiteSpace(options.DataPath),
         "Configure the allowed repository and private data paths.")
     .Validate(options => options.QueueCapacity is >= 1 and <= 16 && options.RetainedRuns is >= 2 and <= 100,
@@ -26,7 +25,8 @@ builder.Services.AddOptions<RuntimeOptions>()
     .ValidateOnStart();
 builder.Services.AddSingleton<ProcessRunner>();
 builder.Services.AddSingleton<GitWorkspaceFactory>();
-builder.Services.AddSingleton<IWorkflowExecutor, CopilotWorkflowExecutor>();
+builder.Services.AddSingleton<IAgentFactoryProvider, CopilotAgentFactoryProvider>();
+builder.Services.AddSingleton<IWorkflowExecutor, SoftwareDevelopmentExecutor>();
 builder.Services.AddSingleton<RunCoordinator>();
 builder.Services.AddHostedService(services => services.GetRequiredService<RunCoordinator>());
 var app = builder.Build();

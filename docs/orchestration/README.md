@@ -96,23 +96,35 @@ responses, not live model quality, real development artifacts or UI acceptance.
 The approved dogfooding setup adds:
 
 ```text
-src\Agentry.Orchestration\Agents\          provider-independent role presets
+src\Agentry.Runtime\Agents\                MAF declarative agent definitions (YAML)
+src\Agentry.Runtime\Providers\GitHubCopilot\  Copilot provider for those definitions
 src\Agentry.Runtime\                      authenticated HTTP trigger and worker
 src\Agentry.AppHost\                      Aspire host for the runtime
 tests\Agentry.Runtime.Tests\              controlled API and workspace regressions
 ```
 
-`SoftwareDevelopmentAgents.Define(developerModel, testerModel, validatorModel)`
-returns immutable develop/test/validate definitions with explicit models and
-instructions. A caller can customize a definition with a record `with`
-expression. `Create(definition, chatClient, tools)` creates a MAF
-`ChatClientAgent`; the caller owns the supplied client and resulting agent.
-The presets do not prescribe a hidden tool pipeline.
+Agents are defined in MAF declarative YAML (`kind: Prompt`): `developer.yaml`,
+`tester.yaml` and `validator.yaml` hold each agent's name, model, instructions
+and the host functions it may use. The library ships no role prompts; it
+binds any MAF `AIAgent` to a workflow step through `WorkflowAgent`.
 
-The runtime uses the native MAF `GitHubCopilotAgent` adapter and the existing
-`SoftwareDevelopmentWorkflow`. Each role defaults to the user-selected
-`fusion` alias; no concrete model or routing tier is forced. Models are
-configurable independently. GitHub authentication comes from the logged-in
+`SoftwareDevelopmentExecutor` depends only on MAF abstractions. It asks an
+`IAgentFactoryProvider` for a MAF `PromptAgentFactory` scoped to the run's
+worktree and workspace functions, loads the three definitions with
+`CreateFromYamlAsync`, wraps each agent with MAF's `OpenTelemetryAgent` and
+runs `SoftwareDevelopmentWorkflow`. The model provider is chosen once, at DI
+registration. A definition that declares a function the host does not
+provide fails at creation instead of when the model first calls it.
+
+The registered provider is GitHub Copilot. `CopilotPromptAgentFactory` maps a
+declarative definition to the native MAF `GitHubCopilotAgent` (Copilot has no
+`IChatClient`, so MAF's `ChatClientPromptAgentFactory` does not apply):
+`model.id` becomes the session model, instructions are appended to the system
+message and declared functions become the session's only tools. Each agent
+owns its Copilot client and stops its runtime when disposed.
+`CopilotHostPolicy` holds the client environment and session permission policy.
+Every definition uses the user-selected `fusion` alias; change `model.id` to
+use another model. GitHub authentication comes from the logged-in
 user running the host or a supported host-supplied Copilot token. The client
 uses CLI-compatible mode and the host's default Copilot home and keychain;
 this is for a trusted local, single-account host, not a multi-user service. A fresh,
@@ -122,7 +134,7 @@ the assistant's current CLI session. The runtime references Copilot SDK
 1.0.34 explicitly and launches its bundled 1.0.112 executable by path,
 ignoring inherited `COPILOT_CLI_PATH`; the interactive CLI is not replaced.
 The pinned SDK's permission-decision
-types are experimental; acknowledgement is scoped to the adapter and its
+types are experimental; acknowledgement is scoped to the provider and its
 permission tests.
 
 ### Start safely
@@ -155,7 +167,7 @@ restart with `Runtime__EnableExecution=true`. The SDK runtime uses the host
 account's stored login, not the current interactive conversation.
 
 The AppHost forwards these optional `Runtime__*` settings: `EnableExecution`,
-`DeveloperModel`, `TesterModel`, `ValidatorModel`, `QueueCapacity`,
+`QueueCapacity`,
 `RetainedRuns`, `RunTimeoutSeconds` and `ToolTimeoutSeconds`. Set them before
 starting it. Repository/data paths are selected by the AppHost; direct runtime
 hosting must configure `Runtime:RepositoryPath`, `Runtime:DataPath` and an
@@ -199,15 +211,17 @@ original source checkout through the supplied file tools. Keep the runner
 build outside the worktree it edits.
 
 Only explicit host tools are available. SDK repository configuration discovery,
-skills, plugins and SDK session persistence are disabled; the runtime instead
-supplies the worktree's `.github/copilot-instructions.md` as role instructions. Built-in shell/
-filesystem/network permission requests, unknown tools and requests requiring
+skills, plugins and SDK session persistence are disabled; each definition
+instead tells its agent to read the worktree's `.github/copilot-instructions.md`
+through the workspace read tool. Built-in shell/
+filesystem/network permission requests, undeclared tools and requests requiring
 managed approval are rejected. Tool calls check the assigned branch. Files
 must remain inside the worktree; traversal, reparse points, Git metadata,
 build output and common secret paths are excluded. Reads are bounded to
-32 KiB and directory enumeration is bounded. Tester writes are confined to
-`tests`; the validator receives no write tool, only a review report tool that
-writes to the run evidence directory.
+32 KiB and directory enumeration is bounded. The developer declares
+`workspace_write_file`; the tester declares `workspace_write_test_file`, which
+writes only under `tests`; the validator declares no write tool, only
+`workspace_write_review_report`, which writes to the run evidence directory.
 
 The check tool accepts only fixed restore/build/test/format commands targeting
 `Agentry.slnx`; it accepts no shell text or extra arguments. Bounded real
@@ -334,8 +348,9 @@ reviewable artifact. Causes and changes:
   read the diff and changed files, map every requirement to evidence and list
   severity-rated findings.
 - Repository conventions were never loaded because configuration discovery is
-  disabled. The runtime now reads `.github/copilot-instructions.md` (at most
-  16 KiB) from the run worktree and appends it to every role's instructions.
+  disabled. At the time, the runtime appended `.github/copilot-instructions.md`
+  to every role's instructions; the declarative definitions now tell each agent
+  to read it through the workspace read tool instead.
 - The tester and validator received the predecessor's "Completed" claims. They
   now use `HandoffView.ArtifactsOnly`; the developer keeps the full view so it
   receives rework feedback.
@@ -344,9 +359,10 @@ reviewable artifact. Causes and changes:
   (base commit, `git diff --stat`, working tree status). A validator approval
   that does not reference a report written during the same invocation fails
   the run as invalid agent output.
-- Workspace tool calls are logged with role, tool, duration and failure, and
-  checks with their exit code and report reference; arguments and contents are
-  never logged.
+- Workspace function calls are logged with function, branch, duration and
+  failure, and checks with their exit code and report reference; arguments and
+  contents are never logged. Agent invocations are traced by MAF's
+  `OpenTelemetryAgent`.
 
 All three roles still use the same configured model; model selection is
 deferred.

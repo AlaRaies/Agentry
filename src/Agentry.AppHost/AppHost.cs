@@ -15,8 +15,7 @@ var runtime = builder.AddDotnetProject("agentry-runtime", @"..\Agentry.Runtime\A
 
 string[] settings =
 [
-    "EnableExecution", "DeveloperModel", "TesterModel", "ValidatorModel",
-    "QueueCapacity", "RetainedRuns", "RunTimeoutSeconds", "ToolTimeoutSeconds",
+    "EnableExecution", "QueueCapacity", "RetainedRuns", "RunTimeoutSeconds", "ToolTimeoutSeconds",
 ];
 
 foreach (var setting in settings)

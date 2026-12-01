@@ -209,7 +209,10 @@ public sealed class SoftwareDevelopmentWorkflowTests
             () => workflow.ExecuteAsync(new WorkflowInput("Run the task.")));
 
         // Assert
-        Assert.IsInstanceOfType<JsonException>(exception.InnerException);
+        var parseFailure = exception.InnerException
+            ?? throw new AssertFailedException("Expected the step's parse failure to be preserved.");
+        StringAssert.Contains(parseFailure.Message, "not a JSON step result");
+        Assert.IsInstanceOfType<JsonException>(parseFailure.InnerException);
     }
 
     [TestMethod]

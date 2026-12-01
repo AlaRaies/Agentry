@@ -7,12 +7,14 @@ namespace Agentry.Orchestration;
 
 /// <summary>
 /// Binds a caller-owned agent or client to steps. Reuse this binding when sharing
-/// an agent: calls through the same binding are serialized. Session handling
-/// uses the backend's default behavior; Agentry does not store or resume sessions.
+/// an agent: calls through the same binding are serialized. Each invocation runs in
+/// a new agent session; Agentry does not store or resume sessions.
 /// Dispose the binding only after its runs settle; it does not dispose borrowed resources.
 /// </summary>
 public sealed class WorkflowAgent : IDisposable
 {
+    private const int MaxResultLength = 65536;
+
     private static readonly JsonSerializerOptions ResultJsonOptions = new(JsonSerializerDefaults.Web)
     {
         Converters = { new JsonStringEnumConverter<StepOutcome>(allowIntegerValues: false) },
@@ -117,15 +119,39 @@ public sealed class WorkflowAgent : IDisposable
         }, ResultJsonOptions);
     }
 
-    // AgentResponse.Text concatenates every message, including progress narration that
-    // tool-using agents emit before answering, so only the final text message is parsed.
-    private static StepResult ReadResult(AgentResponse response)
+    /// <summary>
+    /// Reads the JSON step result from the agent's final text message. Errors describe
+    /// message counts and lengths, never the agent's content.
+    /// </summary>
+    /// <remarks>
+    /// AgentResponse.Text concatenates every message, including progress narration that
+    /// tool-using agents emit before answering, so only the final text message is parsed.
+    /// </remarks>
+    public static StepResult ReadResult(AgentResponse response)
     {
+        ArgumentNullException.ThrowIfNull(response);
+
         var finalText = response.Messages.LastOrDefault(message => !string.IsNullOrWhiteSpace(message.Text))?.Text
             ?? throw new InvalidOperationException(
                 $"The agent returned no text message ({response.Messages.Count} messages).");
 
-        return JsonSerializer.Deserialize<StepResult>(finalText, ResultJsonOptions)
-            ?? throw new InvalidOperationException("The agent returned no structured step result.");
+        if (finalText.Length > MaxResultLength)
+        {
+            throw new InvalidOperationException(
+                $"The step result exceeded its size limit ({finalText.Length} characters).");
+        }
+
+        try
+        {
+            return JsonSerializer.Deserialize<StepResult>(finalText, ResultJsonOptions)
+                ?? throw new InvalidOperationException("The agent returned a null step result.");
+        }
+        catch (JsonException exception)
+        {
+            throw new InvalidOperationException(
+                $"The agent's final message is not a JSON step result " +
+                $"({response.Messages.Count} messages, final message {finalText.Length} characters).",
+                exception);
+        }
     }
 }

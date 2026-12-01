@@ -1,7 +1,5 @@
 using System.Runtime.InteropServices;
-using Agentry.Orchestration.Agents;
-using Agentry.Runtime.Execution;
-using Agentry.Runtime.Workspaces;
+using Agentry.Runtime.Providers.GitHubCopilot;
 using GitHub.Copilot;
 using GitHub.Copilot.Rpc;
 using Microsoft.Extensions.AI;
@@ -9,77 +7,14 @@ using Microsoft.Extensions.AI;
 namespace Agentry.Runtime.Tests;
 
 [TestClass]
-public sealed class CopilotWorkflowExecutorTests
+public sealed class CopilotHostPolicyTests
 {
-    [TestMethod]
-    public void ReadBoundedResult_ShouldParseFinalMessage_WhenAgentNarratesBeforeAnswering()
-    {
-        // Arrange
-        var response = new Microsoft.Agents.AI.AgentResponse(
-        [
-            new ChatMessage(ChatRole.Assistant, "I'll inspect the workspace first."),
-            new ChatMessage(ChatRole.Assistant, """{"message":"Catalog added.","outcome":"Completed","artifactLinks":[]}"""),
-        ]);
-
-        // Act
-        var result = CopilotWorkflowExecutor.ReadBoundedResult(response);
-
-        // Assert
-        Assert.AreEqual("Catalog added.", result.Message);
-        Assert.AreEqual(Agentry.Orchestration.StepOutcome.Completed, result.Outcome);
-    }
-
-    [TestMethod]
-    public void RequireReviewReport_ShouldRejectApproval_WhenNoReportFromThisInvocationIsReferenced()
-    {
-        // Arrange
-        var result = new Agentry.Orchestration.StepResult(
-            "Approved.", Agentry.Orchestration.StepOutcome.Completed, ["old-review.md"]);
-
-        // Act
-        var exception = Assert.ThrowsExactly<InvalidOperationException>(() =>
-            CopilotWorkflowExecutor.RequireReviewReport(result, ["new-review.md"]));
-
-        // Assert
-        StringAssert.Contains(exception.Message, "without referencing a review report");
-    }
-
-    [TestMethod]
-    public void RequireReviewReport_ShouldAcceptApproval_WhenTheWrittenReportIsReferenced()
-    {
-        // Arrange
-        var result = new Agentry.Orchestration.StepResult(
-            "Approved.", Agentry.Orchestration.StepOutcome.Completed, ["test-report.txt", "new-review.md"]);
-
-        // Act
-        var accepted = CopilotWorkflowExecutor.RequireReviewReport(result, ["new-review.md"]);
-
-        // Assert
-        Assert.AreSame(result, accepted);
-    }
-
-    [TestMethod]
-    public void ReadBoundedResult_ShouldPreserveParseFailure_WhenFinalMessageIsNotJson()
-    {
-        // Arrange
-        var response = new Microsoft.Agents.AI.AgentResponse(
-            [new ChatMessage(ChatRole.Assistant, "I finished the work.")]);
-
-        // Act
-        var exception = Assert.ThrowsExactly<InvalidOperationException>(
-            () => CopilotWorkflowExecutor.ReadBoundedResult(response));
-
-        // Assert
-        Assert.IsInstanceOfType<System.Text.Json.JsonException>(exception.InnerException);
-        StringAssert.Contains(exception.Message, "1 messages");
-    }
     [TestMethod]
     [DoNotParallelize]
     public void CreateClientOptions_ShouldUseBundledRuntimeAndOmitTelemetry_WhenHostEnvironmentHasOverrides()
     {
         // Arrange
         var root = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
-        var workspace = new GitWorkspace(root, "agentry/test", "base", root);
         var originalPath = Environment.GetEnvironmentVariable("COPILOT_CLI_PATH");
         var originalTelemetry = Environment.GetEnvironmentVariable("OTEL_INSTRUMENTATION_GENAI_CAPTURE_CONTENT");
         Environment.SetEnvironmentVariable("COPILOT_CLI_PATH", Path.Combine(root, "unrelated-copilot"));
@@ -88,7 +23,7 @@ public sealed class CopilotWorkflowExecutorTests
         try
         {
             // Act
-            var options = CopilotWorkflowExecutor.CreateClientOptions(workspace);
+            var options = CopilotHostPolicy.CreateClientOptions(root);
 
             // Assert
             var connection = options.Connection as ChildProcessRuntimeConnection
@@ -114,18 +49,17 @@ public sealed class CopilotWorkflowExecutorTests
     {
         // Arrange
         var root = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
-        var workspace = new GitWorkspace(
-            Path.Combine(root, "worktree"), "agentry/test", "base", Path.Combine(root, "evidence"));
+        var workingDirectory = Path.Combine(root, "worktree");
 
         // Act
-        var options = CopilotWorkflowExecutor.CreateClientOptions(workspace);
+        var options = CopilotHostPolicy.CreateClientOptions(workingDirectory);
 
         // Assert
         await using var client = new CopilotClient(options);
         Assert.AreEqual(CopilotClientMode.CopilotCli, options.Mode);
         Assert.IsTrue(options.UseLoggedInUser);
         Assert.IsNull(options.BaseDirectory);
-        Assert.AreEqual(workspace.Path, options.WorkingDirectory);
+        Assert.AreEqual(workingDirectory, options.WorkingDirectory);
         Assert.IsFalse(Directory.Exists(root), "Constructing the client must not start a runtime or create state.");
     }
 
@@ -137,9 +71,8 @@ public sealed class CopilotWorkflowExecutorTests
         string requestedTool, bool managedApprovalRequired, bool expectedApproval)
     {
         // Arrange
-        var definition = SoftwareDevelopmentAgents.Define("fusion", "fusion", "fusion")[0];
         var function = AIFunctionFactory.Create(() => "Controlled data.", "workspace_read_file");
-        var configuration = CopilotWorkflowExecutor.CreateSessionConfig(definition, [function], Path.GetTempPath());
+        var configuration = CopilotHostPolicy.CreateSessionConfig("fusion", "Review the workspace.", [function], Path.GetTempPath());
         var request = new PermissionRequestCustomTool
         {
             ToolName = requestedTool,
@@ -162,8 +95,7 @@ public sealed class CopilotWorkflowExecutorTests
     public async Task CreateSessionConfig_ShouldRejectBuiltinShell_WhenACommandIsRequested()
     {
         // Arrange
-        var definition = SoftwareDevelopmentAgents.Define("fusion", "fusion", "fusion")[0];
-        var configuration = CopilotWorkflowExecutor.CreateSessionConfig(definition, [], Path.GetTempPath());
+        var configuration = CopilotHostPolicy.CreateSessionConfig("fusion", "Review the workspace.", [], Path.GetTempPath());
         var handler = configuration.OnPermissionRequest
             ?? throw new AssertFailedException("No permission handler was configured.");
 

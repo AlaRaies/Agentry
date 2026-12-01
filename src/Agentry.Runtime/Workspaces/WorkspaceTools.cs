@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Text;
+using Agentry.Orchestration;
 using Microsoft.Extensions.AI;
 
 namespace Agentry.Runtime.Workspaces;
@@ -14,36 +15,27 @@ public sealed class WorkspaceTools(GitWorkspace workspace, ProcessRunner command
     private readonly Dictionary<string, CommandResult> _reports = new(StringComparer.Ordinal);
     private readonly List<string> _pendingReviewReports = [];
 
-    public IReadOnlyList<AIFunction> ForRole(string role)
-    {
-        if (role is not ("develop" or "test" or "validate"))
-        {
-            throw new ArgumentException("Unknown coding role.", nameof(role));
-        }
+    private const int MaxWrittenFileLength = 32768;
+    private const string TestsDirectory = "tests";
 
-        var tools = new List<AIFunction>
-        {
+    /// <summary>
+    /// Every host function of the run. Agent definitions declare which of them each agent may use.
+    /// </summary>
+    public IList<AIFunction> CreateFunctions()
+    {
+        AIFunction[] functions =
+        [
             AIFunctionFactory.Create(ListFilesAsync, "workspace_list_files"),
             AIFunctionFactory.Create(ReadFileAsync, "workspace_read_file"),
             AIFunctionFactory.Create(DiffAsync, "workspace_diff"),
+            AIFunctionFactory.Create(WriteFileAsync, "workspace_write_file"),
+            AIFunctionFactory.Create(WriteTestFileAsync, "workspace_write_test_file"),
             AIFunctionFactory.Create(RunCheckAsync, "workspace_run_check"),
             AIFunctionFactory.Create(ReadCheckReportAsync, "workspace_read_check_report"),
-        };
+            AIFunctionFactory.Create(WriteReviewReportAsync, "workspace_write_review_report"),
+        ];
 
-        if (role == "validate")
-        {
-            tools.Add(AIFunctionFactory.Create(WriteReviewReportAsync, "workspace_write_review_report"));
-        }
-        else
-        {
-            tools.Add(AIFunctionFactory.Create(
-                (string path, string content, CancellationToken cancellationToken) =>
-                    WriteFileAsync(role, path, content, cancellationToken),
-                "workspace_write_file",
-                "Write a UTF-8 file in the assigned worktree; tester writes are restricted to tests."));
-        }
-
-        return tools.Select(tool => (AIFunction)new LoggedTool(tool, role, logger)).ToList().AsReadOnly();
+        return functions.Select(function => (AIFunction)new LoggedFunction(function, workspace.Branch, logger)).ToList();
     }
 
     [Description("Save your review report as markdown in the run evidence. The host prefixes the base commit " +
@@ -94,17 +86,29 @@ public sealed class WorkspaceTools(GitWorkspace workspace, ProcessRunner command
     }
 
     /// <summary>
-    /// Returns the review reports written since the previous call, so each validator
-    /// result is checked against reports from its own invocation only.
+    /// Rejects an approval that does not reference a review report written since the
+    /// previous call, so each validator result is backed by its own invocation's report.
     /// </summary>
-    public IReadOnlyList<string> TakeReviewReports()
+    public StepResult RequireReviewReport(StepResult result)
     {
+        ArgumentNullException.ThrowIfNull(result);
+        string[] writtenReports;
+
         lock (_pendingReviewReports)
         {
-            var reports = _pendingReviewReports.ToArray();
+            writtenReports = _pendingReviewReports.ToArray();
             _pendingReviewReports.Clear();
-            return reports;
         }
+
+        if (result.Outcome != StepOutcome.Completed ||
+            result.ArtifactLinks.Any(link => writtenReports.Contains(link, StringComparer.Ordinal)))
+        {
+            return result;
+        }
+
+        throw new InvalidOperationException(
+            $"The validator approved without referencing a review report written in this invocation " +
+            $"({writtenReports.Length} written, {result.ArtifactLinks.Count} artifact links returned).");
     }
 
     [Description("List at most 300 non-secret files in a relative workspace directory, excluding build output and links.")]
@@ -188,14 +192,27 @@ public sealed class WorkspaceTools(GitWorkspace workspace, ProcessRunner command
         }
     }
 
-    public async Task<string> WriteFileAsync(
-        string role, string path, string content, CancellationToken cancellationToken = default)
+    [Description("Write a UTF-8 file of at most 32768 characters, relative to the assigned worktree. Returns the written path.")]
+    public Task<string> WriteFileAsync(string path, string content, CancellationToken cancellationToken = default)
+    {
+        return WriteAsync(path, content, requiredDirectory: null, cancellationToken);
+    }
+
+    [Description("Write a UTF-8 test file of at most 32768 characters under the tests directory of the assigned worktree. Returns the written path.")]
+    public Task<string> WriteTestFileAsync(string path, string content, CancellationToken cancellationToken = default)
+    {
+        return WriteAsync(path, content, TestsDirectory, cancellationToken);
+    }
+
+    private async Task<string> WriteAsync(
+        string path, string content, string? requiredDirectory, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(content);
 
-        if (content.Length > 32768 || role is not ("develop" or "test"))
+        if (content.Length > MaxWrittenFileLength)
         {
-            throw new UnauthorizedAccessException("This write is not permitted.");
+            throw new ArgumentException(
+                $"Write at most {MaxWrittenFileLength} characters per file.", nameof(content));
         }
 
         await EnterAsync(cancellationToken);
@@ -205,9 +222,10 @@ public sealed class WorkspaceTools(GitWorkspace workspace, ProcessRunner command
             var file = WorkspaceBoundary.Resolve(workspace.Path, path);
             var relative = Path.GetRelativePath(workspace.Path, file);
 
-            if (role == "test" && !relative.StartsWith("tests" + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+            if (requiredDirectory is not null &&
+                !relative.StartsWith(requiredDirectory + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
             {
-                throw new UnauthorizedAccessException("The tester may only write under tests.");
+                throw new UnauthorizedAccessException($"This tool may only write under {requiredDirectory}.");
             }
 
             Directory.CreateDirectory(Path.GetDirectoryName(file)
@@ -322,9 +340,9 @@ public sealed class WorkspaceTools(GitWorkspace workspace, ProcessRunner command
         _gate.Dispose();
     }
 
-    // Records which role called which tool, how long it took and whether it failed.
+    // Records which function ran on which branch, how long it took and whether it failed.
     // Arguments and results are never logged because they contain repository content.
-    private sealed class LoggedTool(AIFunction inner, string role, ILogger logger) : DelegatingAIFunction(inner)
+    private sealed class LoggedFunction(AIFunction inner, string branch, ILogger logger) : DelegatingAIFunction(inner)
     {
         protected override async ValueTask<object?> InvokeCoreAsync(
             AIFunctionArguments arguments, CancellationToken cancellationToken)
@@ -334,14 +352,14 @@ public sealed class WorkspaceTools(GitWorkspace workspace, ProcessRunner command
             try
             {
                 var result = await base.InvokeCoreAsync(arguments, cancellationToken);
-                logger.LogInformation("Role {Role} called {Tool} in {DurationMs} ms",
-                    role, Name, Stopwatch.GetElapsedTime(started).TotalMilliseconds);
+                logger.LogInformation("Workspace function {Function} on {Branch} completed in {DurationMs} ms",
+                    Name, branch, Stopwatch.GetElapsedTime(started).TotalMilliseconds);
                 return result;
             }
             catch (Exception exception)
             {
-                logger.LogWarning(exception, "Role {Role} call to {Tool} failed after {DurationMs} ms",
-                    role, Name, Stopwatch.GetElapsedTime(started).TotalMilliseconds);
+                logger.LogWarning(exception, "Workspace function {Function} on {Branch} failed after {DurationMs} ms",
+                    Name, branch, Stopwatch.GetElapsedTime(started).TotalMilliseconds);
                 throw;
             }
         }

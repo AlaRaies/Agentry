@@ -1,3 +1,4 @@
+using Agentry.Orchestration;
 using Agentry.Runtime.Configuration;
 using Agentry.Runtime.Workspaces;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -9,36 +10,21 @@ namespace Agentry.Runtime.Tests;
 public sealed class WorkspaceToolsTests
 {
     [TestMethod]
-    public async Task WriteFileAsync_ShouldRestrictTheTesterToTests_WhenTheRoleWritesFiles()
+    public async Task WriteTestFileAsync_ShouldWriteOnlyUnderTests_WhenAPathIsOutsideTests()
     {
         // Arrange
         using var fixture = await WorkspaceFixture.CreateAsync();
         using var tools = new WorkspaceTools(fixture.Workspace, fixture.Commands, NullLogger<WorkspaceTools>.Instance);
 
         // Act
-        await tools.WriteFileAsync("test", @"tests\regression.cs", "Controlled test content.");
+        await tools.WriteTestFileAsync(@"tests\regression.cs", "Controlled test content.");
         await Assert.ThrowsExactlyAsync<UnauthorizedAccessException>(() =>
-            tools.WriteFileAsync("test", @"src\implementation.cs", "Must not be written."));
+            tools.WriteTestFileAsync(@"src\implementation.cs", "Must not be written."));
 
         // Assert
         Assert.AreEqual("Controlled test content.",
             await File.ReadAllTextAsync(Path.Combine(fixture.Workspace.Path, "tests", "regression.cs")));
         Assert.IsFalse(File.Exists(Path.Combine(fixture.Workspace.Path, "src", "implementation.cs")));
-    }
-
-    [TestMethod]
-    public async Task WriteFileAsync_ShouldDenyValidatorEdits_WhenTheReadOnlyRoleRequestsAWrite()
-    {
-        // Arrange
-        using var fixture = await WorkspaceFixture.CreateAsync();
-        using var tools = new WorkspaceTools(fixture.Workspace, fixture.Commands, NullLogger<WorkspaceTools>.Instance);
-
-        // Act
-        await Assert.ThrowsExactlyAsync<UnauthorizedAccessException>(() =>
-            tools.WriteFileAsync("validate", "source.cs", "Must not be written."));
-
-        // Assert
-        Assert.IsFalse(File.Exists(Path.Combine(fixture.Workspace.Path, "source.cs")));
     }
 
     [TestMethod]
@@ -138,33 +124,45 @@ public sealed class WorkspaceToolsTests
 
         // Act
         var reference = await tools.WriteReviewReportAsync("Verdict: approved.");
-        var firstTake = tools.TakeReviewReports();
-        var secondTake = tools.TakeReviewReports();
 
         // Assert
         var report = await File.ReadAllTextAsync(Path.Combine(fixture.Workspace.EvidencePath, reference));
         StringAssert.StartsWith(report, "<!-- Host-generated header");
         StringAssert.Contains(report, "Base commit: HEAD");
         StringAssert.EndsWith(report, "Verdict: approved.");
-        CollectionAssert.AreEqual(new[] { reference }, firstTake.ToArray());
-        Assert.AreEqual(0, secondTake.Count);
     }
 
     [TestMethod]
-    public async Task ForRole_ShouldGiveOnlyTheValidatorTheReviewReportTool_WhenToolsAreAssigned()
+    public async Task RequireReviewReport_ShouldAcceptApprovalOnce_WhenItReferencesTheReportJustWritten()
     {
         // Arrange
         using var fixture = await WorkspaceFixture.CreateAsync();
         using var tools = new WorkspaceTools(fixture.Workspace, fixture.Commands, NullLogger<WorkspaceTools>.Instance);
+        var reference = await tools.WriteReviewReportAsync("Verdict: approved.");
+        var approval = new StepResult("Approved.", StepOutcome.Completed, ["test-report.txt", reference]);
 
         // Act
-        var validatorTools = tools.ForRole("validate").Select(tool => tool.Name).ToArray();
-        var developerTools = tools.ForRole("develop").Select(tool => tool.Name).ToArray();
+        var accepted = tools.RequireReviewReport(approval);
+        var exception = Assert.ThrowsExactly<InvalidOperationException>(() => tools.RequireReviewReport(approval));
 
         // Assert
-        CollectionAssert.Contains(validatorTools, "workspace_write_review_report");
-        CollectionAssert.DoesNotContain(validatorTools, "workspace_write_file");
-        CollectionAssert.DoesNotContain(developerTools, "workspace_write_review_report");
+        Assert.AreSame(approval, accepted);
+        StringAssert.Contains(exception.Message, "without referencing a review report");
+    }
+
+    [TestMethod]
+    public async Task RequireReviewReport_ShouldAllowRework_WhenNoReportWasWritten()
+    {
+        // Arrange
+        using var fixture = await WorkspaceFixture.CreateAsync();
+        using var tools = new WorkspaceTools(fixture.Workspace, fixture.Commands, NullLogger<WorkspaceTools>.Instance);
+        var rework = new StepResult("Missing tests.", StepOutcome.NeedsRework, []);
+
+        // Act
+        var result = tools.RequireReviewReport(rework);
+
+        // Assert
+        Assert.AreSame(rework, result);
     }
 
     private sealed class WorkspaceFixture(string root, GitWorkspace workspace, ProcessRunner commands) : IDisposable
