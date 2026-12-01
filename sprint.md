@@ -1,120 +1,336 @@
 # Agentry - Sprints
 
-## Purpose
+## Purpose and current scope
 
-This file tracks sprint goals, work items, expected outputs and progress.
-The broader architecture, candidates and open questions stay in [plan.md](plan.md).
+Track the goals, items, expected outputs and progress of the orchestration
+layer. The broader architecture stays in [plan.md](plan.md); agreed layer
+responsibilities and open decisions are in
+[Agentry.Orchestration/README.md](Agentry.Orchestration/README.md).
 
-Sprint 1 is completed as a design sprint with a bounded execution spike.
-The orchestration baseline is documented; production implementation and
-live-agent acceptance require a separately approved sprint. Input connectors
-remain deferred.
+Refined on 2026-12-01 following the code-first API, dual agent-binding,
+workflow-catalog and live execution-tracking discussion.
 
-## Tracking
+The sequence below is a **proposed delivery breakdown of the agreed
+direction**, not approval to implement every item. Sprint 1 remains open;
+review its revised backlog and the outstanding API/host/dependency choices
+before restructuring code. No new sprint or implementation is started by
+this documentation update.
 
-- Each sprint has a number, a descriptive name and an agreed scope.
+## Tracking rules
+
 - Sprint statuses: Draft, Approved, In progress, Blocked, Completed.
 - Item statuses: Pending, In progress, Blocked, Done.
-- Update item statuses and the sprint progress summary as work happens.
-  Record blockers and the next action needed to resolve them.
-- Mark an item Done only when its expected result is verified. Record the
-  evidence, such as a document, test result or demonstrated behavior.
-- Complete a sprint when its goal and expected outputs are verified and no
-  scoped items remain open. Record any agreed scope changes explicitly.
-- Get approval before starting a sprint. A draft is not implementation approval.
+- Get approval before starting a sprint. Proposed API examples are not
+  finalized contracts or permission to add dependencies.
+- Update item status, evidence, blockers and progress together. Counts are
+  completed work items, not effort or delivery percentages.
+- Respect item prerequisites; items without a prerequisite can progress
+  independently within an approved sprint.
+- Complete a sprint only after its outputs and acceptance are verified.
+  Do not substitute framework experiments for delivered library behavior.
+- Keep controlled regression, real-engine integration, live-agent acceptance
+  and UI evidence separate. Live service usage remains explicitly opt-in.
+- Keep later features in their sprint or the unscheduled backlog; discuss
+  scope changes instead of silently expanding the active sprint.
 
 ## Sprint overview
 
 | Sprint | Name | Status | Progress |
 | --- | --- | --- | --- |
-| 1 | Orchestration layer design | Completed | 7 of 7 items done |
+| 1 | Code-first orchestration and live execution foundations | In progress - reopened; revised backlog awaiting review | 2 of 12 items done; implementation pending |
+| 2 | Concurrent execution and observation hardening | Draft | 0 of 6 items done |
+| 3 | YAML authoring through the validated orchestration API | Draft | 0 of 6 items done |
 
-## Sprint 1 - Orchestration layer design
+Sprint 2 depends on validated Sprint 1 foundations. Sprint 3 is proposed after
+Sprint 2 so YAML uses a stable, exercised contract; its scope must be reviewed
+again against what the code-first implementation actually supports.
 
-**Status:** Completed (2026-12-01)
+The previous Sprint 2 experimental real-agent draft is superseded. The
+reference workflow's real-agent acceptance belongs to Sprint 1 below, not
+to another console experiment. Storage, recovery and a Copilot-only runtime
+from the earlier draft are not approved requirements.
+
+## Sprint 1 - Code-first orchestration and live execution foundations
+
+**Status:** In progress - reopened; revised backlog awaiting review
 
 ### Goal
 
-Agree on what Agentry's inner orchestration layer does, how it is designed,
-and which technologies and dependencies it uses before implementing it.
+Deliver the first reusable Agentry.Orchestration library: author and register
+workflows through an Agentry code API, use either agent-binding mode, execute
+the default software-development workflow through MAF, and observe actual
+workflow runs and active agents live.
 
 ### Scope
 
-Included: responsibilities and boundaries, workflow execution semantics,
-agent coordination, architecture, dependency evaluation, failure handling,
-and the validation strategy for a later implementation. Use a hand-built
-MAF develop -> test -> validate workflow to test the design assumptions.
+Included:
 
-Excluded: production implementation, input connectors, a designer UI, production
-sandbox providers and output integrations. Define the execution boundary
-where necessary, without implementing the infrastructure behind it.
+- Agree the physical library/test/host structure, minimal compatible
+  dependencies, public contracts, ownership and live UI integration.
+- Implement the public authoring subset needed by develop -> test ->
+  validate, including result handoffs and bounded conditional rework.
+- Accept an existing `AIAgent`, or build an agent from an `IChatClient`,
+  instructions and tools. Both modes use the normal execution path.
+- Register/discover multiple definitions, execute by identity, and inspect
+  independent runs, step executions and agent invocations.
+- Expose current state and live events with explicit initial limits,
+  observation lifetime and snapshot/feed consistency.
+- Validate the registered reference workflow through the real engine and
+  the approved UI/observability integration.
+
+The library is not a console executable. A separate runnable host is a
+consumer; its shape and UI integration are still decisions, not preselected
+projects. Do not silently rename/promote the old experiment as the library.
+
+The reference workflow is not allowed to pass a native MAF graph factory
+through an apparent Agentry wrapper. It must exercise the public authoring,
+agent-binding, registration and execution capabilities.
+
+Excluded: YAML loading, a visual designer, planner implementation, event/input
+connectors, output/merge automation, sandbox provisioning, distributed
+scheduling and automatic crash recovery. Existing-agent integration does not
+require all providers to expose their internal tools/tokens.
 
 ### Expected outputs
 
-The deliverable is [Agentry.Orchestration/README.md](Agentry.Orchestration/README.md).
-It must explain:
-
-- The layer's purpose, responsibilities and non-goals.
-- Its concepts, components and interactions.
-- How workflows and agents execute, including concurrency and lifecycle.
-- How failures, cancellation, approvals and recovery are handled.
-- The selected technologies and dependencies, alternatives considered,
-  reasons for each choice and their limitations.
-- How a subsequent implementation will be validated.
-
-The README is the decision record for this layer. Proposals and unanswered
-questions must remain visibly separate from agreed decisions. Sprint
-completion requires agreement on the design and dependencies, not merely
-creating the directory or writing a list of candidates.
-
-The spike supplies evidence, not a production engine: exercise typed
-hand-offs, test failure and validation rejection, bounded rework, execution
-events, independent concurrent runs and checkpoint/restart behavior.
-Keep controlled checks distinct from opt-in live agent acceptance. YAML
-loading and code generation are deferred until the hand-built path is understood.
+- A reusable library with approved dependencies and cohesive internal
+  responsibilities; no project/interface per conceptual box.
+- An Agentry code-authoring API, both agent-binding modes and a catalog for
+  more than one workflow definition.
+- A default development workflow with explicit results/evidence, feedback
+  and bounded rework, registered as an ordinary consumer.
+- Run/step/invocation identities, accurate active/terminal states, explicit
+  cancellation and bounded observation behavior.
+- Actual live UI visibility for independent runs and their active agents,
+  backed by current state and execution events, plus diagnostic telemetry.
+- Focused regression tests, real-engine integration and explicitly opt-in
+  real-service acceptance with truthful evidence.
+- Updated layer usage/limitations documentation and
+  [AGENTS.md](AGENTS.md) contributor rules.
 
 ### Work items
 
-| ID | Item | Expected result | Status | Evidence or blocker |
+| ID | Item | Expected result | Status | Prerequisites / evidence |
 | --- | --- | --- | --- | --- |
-| S1-01 | Establish the design scope and decision record | Sprint scope and README location are recorded | Done | This sprint and the README's scope section |
-| S1-02 | Define responsibilities and concepts | Selected boundaries, terminology and ownership | Done | README concepts, control boundary and decisions D1, D4, D5 and D8 |
-| S1-03 | Design workflow and agent execution | Selected hand-offs, context ownership, concurrency and gates | Done | README execution/session policy and approval boundary; controlled hand-offs, concurrent runs and gating verified |
-| S1-04 | Evaluate MAF workflow execution | Working spike and documented tradeoffs inform the engine decision | Done | 19 controlled tests, CLI scenarios, graph export and cross-process checkpoint recovery; D3 selects MAF |
-| S1-05 | Design state and failure handling | Selected retries, cancellation, durability and recovery semantics | Done | Lifecycle, separate metadata/checkpoint stores and conservative reconciliation specified; D6-D9 |
-| S1-06 | Consolidate architecture and validation | Component interactions, dependency direction and acceptance scenarios documented | Done | README responsibility split, selected dependencies, evidence and implementation acceptance matrix |
-| S1-07 | Review and finalize the design baseline | Decisions selected, deliverables checked, material questions resolved or explicitly deferred | Done | Baseline finalized under the request to complete this sprint; tests, warning-free build, formatting and document checks verified |
+| S1-01 | Record the agreed layer responsibilities | Code-first abstraction, dual agent bindings, catalog, tracking and deferred authoring are distinguished from implementation choices | Done | Refined layer README and project plan; exact APIs/host remain open |
+| S1-02 | Record contributor rules | Clean code, focused functions, low complexity, SOLID without overengineering and honest acceptance rules are explicit | Done | AGENTS.md; applies to new and meaningfully changed code |
+| S1-03 | Agree the implementation contracts and setup | Public authoring/execution/query/event contracts, physical structure, compatible dependencies, agent ownership, host/UI and experiment disposition are approved | Pending | Review required; includes initial limits, retention and snapshot/feed consistency; no storage or provider assumed |
+| S1-04 | Implement code-first workflow authoring | Agentry constructs the needed native MAF graph internally; handoffs and conditional rework are expressible without caller MAF graph wiring | Pending | Requires S1-03 |
+| S1-05 | Implement both agent-binding modes | Supplied agents and IChatClient-configured agents participate in steps with explicit client/session ownership and cancellation | Pending | Requires S1-04; validate unsupported/conflicting configuration before dispatch |
+| S1-06 | Implement the workflow catalog | Multiple definitions can be registered, listed and selected; registration has no execution side effects | Pending | Requires S1-03; agree identities, input metadata and duplicate behavior |
+| S1-07 | Implement execution tracking and observation | Runs, repeated step executions and agent invocations have correlated state queries/live events, including opaque supplied agents | Pending | Requires S1-04, S1-05 and S1-06; bounded execution/observation; disconnect does not cancel |
+| S1-08 | Register the default development workflow | Develop/test/validate and bounded rework use the public API, real result contracts and the normal registration/execution path | Pending | Requires S1-04, S1-05 and S1-06; agree role tools, evidence and acceptance task |
+| S1-09 | Integrate live execution visualization | Approved host/UI shows multiple actual runs and their active agents, with correlated diagnostic telemetry | Pending | Requires S1-07 and S1-08, using host/UI approved in S1-03; report capability gaps rather than substitute static graphs |
+| S1-10 | Verify reusable behavior through the real engine | Focused tests cover bindings, catalog, routing/handoffs, state, opaque agents, concurrency, failures and cancellation through Agentry | Pending | Requires S1-04 through S1-09 for final acceptance; add focused tests alongside implementation; controlled agents are labeled |
+| S1-11 | Perform opt-in real-agent acceptance | An approved disposable development task produces real artifacts and independent test evidence; its active agents/runs are visible live | Pending | Requires S1-08 and S1-09; explicit service opt-in, provider/tool policy and workspace authorization; no live success inferred from controlled outputs |
+| S1-12 | Review and close the foundations | Scoped build/tests/format checks, documented evidence, usable examples and limitations satisfy the sprint acceptance | Pending | Requires S1-10 and S1-11; do not close while live execution/UI acceptance is blocked |
+
+### Acceptance
+
+- A consumer registers the default workflow without using MAF graph or
+  executor APIs. The optional existing-agent path may accept MAF `AIAgent`.
+- Both construction modes execute through the Agentry path. Controlled
+  integration can cover both deterministically; document which backend
+  actually received live-service acceptance.
+- The catalog holds multiple definitions. A small non-development workflow
+  in integration tests verifies the core has no hard-coded software roles.
+- At least two reference-workflow runs overlap without mixing their input,
+  results, conversations or invocation state. Stay within agreed limits;
+  this proves correctness, not large-scale capacity.
+- Queries and the UI identify the active agent while an opaque supplied
+  agent invocation is in progress, without requiring internal telemetry.
+- Handoffs, rejection/rework, exhaustion, dependency failure and cancellation
+  are distinguishable. A cancellation request alone never proves that an
+  external invocation ended.
+- Viewer attachment uses the agreed snapshot/feed contract, and closing a
+  viewer does not cancel or alter execution.
+- A live reference task uses real artifacts and independent acceptance
+  checks, not synthetic references or an agent's success claim alone.
+  Retain sensitive evidence privately and publish only a safe summary.
+- Actual run/step/agent changes appear in the approved UI. Topology export,
+  console logs or a span-listener test alone are insufficient.
 
 ### Progress
 
-- Completed: 7 of 7 items.
-- Current focus: Sprint closed. No subsequent implementation sprint started.
-- Blockers: None for the design deliverable. Live provider integration,
-  operational persistence, artifact enforcement and sandbox behavior remain
-  implementation acceptance gates, not verified production capabilities.
-- Scope changes: Include a bounded MAF execution spike to inform the design;
-  focus the engine evaluation on MAF first. No production implementation or
-  YAML loader.
+- Completed: 2 of 12 items, both documentation. No library implementation
+  item is complete.
+- Current focus: Review this delivery breakdown and settle S1-03 before
+  changing implementation.
+- Blockers: Exact API/project/dependency choices, host/UI integration,
+  agent ownership and the live acceptance setup need agreement.
+- Scope change: Code-based authoring now belongs to Agentry's public API;
+  callers do not build MAF graphs. Catalog and run/agent visibility are
+  first-class deliverables. YAML stays later within the same library.
 
 ### Outcome
 
-Delivered the orchestration design baseline in
-[Agentry.Orchestration/README.md](Agentry.Orchestration/README.md):
-MAF execution with thin Agentry run management, Copilot-backed role
-invocations with explicit context, immutable artifact identity, versioned
-definitions, SQLite operational metadata and private MAF checkpoints,
-durable workflow gates, and conservative interruption/recovery semantics.
+Open. The existing experiment's 19 historical controlled tests are useful
+engine evidence, not acceptance of these deliverables. No code has been
+deleted, promoted or restructured by this refinement.
 
-The bounded spike verifies 19 controlled cases, including approval/rejection
-and pending-request resumption in another process. Build with warnings as
-errors and formatting checks pass. This does not claim live Copilot,
-SQLite adapter or sandbox acceptance; the README defines the required
-future implementation checks. YAML loading, input connectors, a designer
-and distributed execution remain explicitly deferred.
+## Sprint 2 - Concurrent execution and observation hardening
+
+**Status:** Draft
+
+### Goal
+
+Make the validated layer reliable under an agreed concurrent workload and
+observer/control races. Extend the live visibility already delivered in
+Sprint 1; do not postpone the first working execution view to this sprint.
+
+### Scope
+
+Requires accepted Sprint 1 foundations and separate sprint approval.
+Strengthen aggregate run/invocation limits, lifecycle handling, slow/live
+observers, reconnect behavior and operational inspection.
+
+Define the test workload, resource budgets and success thresholds before
+claiming scale. Reconnect guarantees apply within the explicitly supported
+observation lifetime; host-restart recovery is not implied.
+
+Excluded: multi-host scheduling, a durable database/broker by default,
+automatic replay of interrupted tools, new input connectors and YAML.
+Human approval, pause/resume and durable recovery remain separately scoped
+capabilities rather than implicit meanings of "execution control."
+
+### Expected outputs
+
+- Verified aggregate execution limits and explicit behavior at capacity.
+- Safe agent/session reuse or factory behavior under concurrent execution.
+- Consistent current-state/live observation under reconnect and slow clients.
+- Accurate cancellation/failure outcomes despite late completion events.
+- A useful concurrent-run/agent view and measured operating limits.
+
+### Work items
+
+| ID | Item | Expected result | Status | Prerequisites / evidence |
+| --- | --- | --- | --- | --- |
+| S2-01 | Agree the concurrency and observation workload | Run/invocation counts, durations, observers, limits, retention and capacity behavior have measurable acceptance thresholds | Pending | Requires accepted Sprint 1 and Sprint 2 approval; do not invent performance targets |
+| S2-02 | Harden bounded execution and agent lifetimes | Aggregate limits hold; admission at capacity is explicit; supplied/shared agents and constructed sessions follow their concurrency contracts | Pending | Requires S2-01 |
+| S2-03 | Harden state and cancellation races | Late events, deadlines and cancellation cannot produce contradictory terminal states or hide active external calls | Pending | Requires S2-01; retain explicit uncertainty when termination is unconfirmed |
+| S2-04 | Harden observer consistency and reconnect | Snapshot/feed transitions, ordering, retention gaps and slow consumers have tested behavior without unbounded buffers or lost execution ownership | Pending | Requires S2-01; no durable replay claim without a separately approved store |
+| S2-05 | Extend operational visualization | The view distinguishes runs, active invocations, repeated steps, durations and failures under the agreed workload | Pending | Requires S2-02 through S2-04; use the approved integration instead of starting a second UI |
+| S2-06 | Measure, verify and document limits | Workload/race checks, build/tests/format checks and UI evidence pass; supported scale and limitations are reported honestly | Pending | Requires S2-02 through S2-05; live load needs explicit service authorization |
+
+### Acceptance
+
+- The agreed workload stays within configured active-work and buffering
+  bounds; reaching capacity does not silently drop work.
+- Concurrent runs do not share mutable conversation or result state
+  accidentally, including when a caller supplies reusable agent objects.
+- Reconnecting observers can identify current running agents and detect
+  any unsupported history gap under the documented retention contract.
+- Cancellation/deadline/completion races leave consistent state without
+  claiming an opaque backend stopped before confirmation.
+- UI counts and active agents match the execution/query/event evidence.
+- Document measurements and the environment. Two overlapping runs from
+  Sprint 1 are not evidence of arbitrary-scale readiness.
+
+### Progress
+
+- Completed: 0 of 6 items.
+- Current focus: Draft only.
+- Blockers: Sprint 1 acceptance, workload agreement and sprint approval.
+- Scope changes: Replaces the old experimental Sprint 2 draft; no database,
+  scheduler or provider is selected.
+
+### Outcome
+
+Pending. Success establishes a measured concurrent runtime slice, not a
+distributed or crash-resilient production platform.
+
+## Sprint 3 - YAML authoring through the validated orchestration API
+
+**Status:** Draft
+
+### Goal
+
+Allow a workflow file to configure the same capabilities as the supported
+code-first API, inside Agentry.Orchestration, without exposing native MAF
+graph wiring or creating a second execution model.
+
+### Scope
+
+Requires accepted earlier foundations, a review of the actually supported
+authoring features and separate sprint approval.
+
+Agree a limited YAML vocabulary covering the reference workflow: workflow
+identity/input, steps, agent/capability references, connections, result
+handoffs and conditional rework. Host configuration supplies registered
+clients, agents and tools; the file does not create arbitrary runtime objects
+or contain credentials.
+
+File loading validates and constructs a definition; execution remains an
+explicit separate operation through the existing catalog/runtime path.
+Provider-backed agent construction can be configured through registered
+client references, instructions and tools, subject to the agreed schema.
+
+Excluded: arbitrary C# compilation, arbitrary expression/code execution,
+automatic LLM generation, a visual designer, hot reload and changing the
+graph of an already-running instance.
+
+### Expected outputs
+
+- An approved, documented YAML contract for an explicit feature subset.
+- File loading, validation and capability binding in the same library.
+- Construction through the already validated Agentry authoring path.
+- A YAML form of the reference workflow with equivalent execution and live
+  visibility to its code-defined counterpart.
+- Focused negative tests and actionable configuration errors.
+
+### Work items
+
+| ID | Item | Expected result | Status | Prerequisites / evidence |
+| --- | --- | --- | --- | --- |
+| S3-01 | Agree the YAML contract and dependency | Supported fields, schema compatibility, references, limits, examples and parser choice are reviewed before implementation | Pending | Requires earlier sprint acceptance and Sprint 3 approval; no parser dependency is preselected |
+| S3-02 | Implement file validation and binding | Malformed/unsupported definitions, unresolved clients/agents/tools and invalid links produce useful errors before agent execution | Pending | Requires S3-01; parsing/loading does not start workflows or tools |
+| S3-03 | Map YAML to the existing authoring path | Valid files construct/register workflows using the same capabilities and rules as code-defined registrations | Pending | Requires S3-02; do not introduce a separate graph executor |
+| S3-04 | Express the development workflow in YAML | Both agent-binding modes are represented through configured bindings; handoffs, feedback and bounded rework preserve the code workflow's behavior | Pending | Requires S3-03 |
+| S3-05 | Verify parity, validation and visibility | Focused tests compare observable outcomes, supported routing and run/agent tracking; invalid files cannot trigger side effects | Pending | Requires S3-03 and S3-04; label controlled versus opt-in live evidence |
+| S3-06 | Document usage and close the slice | Examples, supported subset and limitations are clear; relevant build/tests/format checks and UI acceptance pass | Pending | Requires S3-05 |
+
+### Acceptance
+
+- A host can register a file-defined workflow without calling MAF graph APIs.
+- Valid code and YAML definitions use the same execution/tracking path and
+  produce equivalent observable results for the agreed reference cases.
+- Existing-agent references and provider/instructions/tools construction
+  remain available without embedding secrets or serialized live clients.
+- Unsupported patterns and malformed/unresolved configuration fail clearly
+  before dispatch, rather than silently changing the workflow.
+- YAML-defined runs and their active agents appear in the same live view.
+- Document limitations instead of implying support for all MAF patterns,
+  arbitrary runtime code or in-flight graph modification.
+
+### Progress
+
+- Completed: 0 of 6 items.
+- Current focus: Draft only; no format/parser selected.
+- Blockers: Earlier acceptance, supported-vocabulary agreement and approval.
+- Scope changes: YAML is a later capability of the existing library, not a
+  prerequisite for the manually authored workflow.
+
+### Outcome
+
+Pending. Success adds another authoring input, not another runtime or a
+general-purpose workflow language.
+
+## Unscheduled capabilities
+
+These are discussion topics, not additional approved sprints:
+
+- Visual workflow authoring and AI-generated definitions through the same
+  supported construction/validation path.
+- Planner-based selection from the catalog and event-trigger/input adapters.
+- Persistence, durable event replay, compatible restart recovery and
+  reconciliation of uncertain external actions.
+- Human approval gates and any additional operational controls.
+- Distributed ownership, measured larger-scale scheduling and deployment.
+- Workspace/sandbox providers and output/integration/merge workflows.
 
 ## Sprint template
 
-Copy this structure for each sprint; placeholders are not scheduled work.
+Copy this structure only after agreeing a new delivery slice:
 
 ### Sprint <number> - <name>
 
@@ -122,32 +338,33 @@ Copy this structure for each sprint; placeholders are not scheduled work.
 
 #### Goal
 
-The outcome this sprint should achieve and why it matters.
+The coherent outcome this sprint should achieve and why it matters.
 
 #### Scope
 
-What is included, what is excluded, and any prerequisites.
+Included/excluded work, actual prerequisites and decisions needing approval.
 
 #### Expected outputs
 
-List the deliverables and the observable acceptance criteria for each.
-These can be design decisions, evaluation findings, working behavior or
-documentation; not every sprint needs implementation.
+Deliverables with observable acceptance criteria, not implementation claims.
 
 #### Work items
 
-| ID | Item | Expected result | Status | Evidence or blocker |
+| ID | Item | Expected result | Status | Prerequisites / evidence |
 | --- | --- | --- | --- | --- |
-| S<number>-01 | <work item> | <verifiable result> | Pending | Not started |
+| S<number>-01 | <work item> | <verifiable result> | Pending | <prerequisite or none> |
+
+#### Acceptance
+
+Concrete behavior and evidence required before declaring the sprint complete.
 
 #### Progress
 
-- Completed: 0 of <total> items. This is an item count, not an effort estimate.
+- Completed: 0 of <total> items; an item count, not an effort estimate.
 - Current focus: Not started.
-- Blockers: None recorded.
+- Blockers: Record required decisions and dependencies.
 - Scope changes: None.
 
 #### Outcome
 
-Record what was delivered, how the expected outputs were verified and any
-remaining limitations. Leave this pending until the sprint is assessed.
+Pending until deliverables and acceptance are verified.

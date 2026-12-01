@@ -4,16 +4,24 @@
 
 Overview of the broader architecture. This document names the layers,
 responsibilities and longer-term questions. Options remain **candidates**
-unless selected in a layer's decision record. The Sprint 1 orchestration
-baseline and bounded execution evidence are in
+unless explicitly agreed. The refined orchestration direction and remaining
+implementation decisions are in
 [Agentry.Orchestration/README.md](Agentry.Orchestration/README.md).
-Production implementation requires a separately approved sprint.
 
-The current focus is **orchestration and workflow execution**. Sprint 1
-completed that layer's design baseline and a controlled MAF spike; it did
-not implement the production layer. Input connectors remain deferred.
-The sections below describe the broader architecture, not an approved
-implementation scope.
+The current focus is **Agentry.Orchestration**, one reusable library for
+workflow authoring, agent configuration, a workflow catalog and live
+execution tracking, backed internally by Microsoft Agent Framework (MAF).
+Start with an Agentry code API and the default software-development
+workflow; YAML construction belongs in the same library later.
+
+Sprint 1 remains open. Its revised backlog retains real engine execution and
+live workflow/agent visualization as acceptance requirements. The proposed
+sequence and progress are in [sprint.md](sprint.md); the rewritten backlog
+requires review before implementation proceeds. This planning update does
+not select package versions, a host/UI, storage or a provider.
+
+Input connectors remain deferred. The sections below describe the broader
+architecture, not permission to implement all layers.
 
 ## Idea
 
@@ -116,76 +124,86 @@ Open questions:
 
 ### 2. Orchestration
 
-Decides what happens to each item and drives it to completion.
+The current implementation focus is one reusable library, not a console
+experiment or a new graph execution engine. It encapsulates workflow
+construction and runtime integration while keeping provider connections,
+process hosting and transport/UI adapters outside the core.
 
-This is the first area to explore. Start with an explicitly submitted goal
-and a workflow to execute; the submission mechanism can remain minimal and
-does not need to be an intake framework.
+"Execution engine" here means MAF's workflow/agent execution capabilities.
+The execution infrastructure in layer 3 means workspace and sandbox
+provisioning. They are different responsibilities; neither requires a
+separate deployed application merely because it has a name.
 
-#### 2a. Item handling and planning
+#### 2a. Workflow authoring and agent configuration
 
-- Triage: accept, reject, ask for clarification, or prioritize.
-- Decompose large items into tasks, or group small ones.
-- Track dependencies between items and tasks.
-- Admission control: how many items run at once, given limits on cost,
-  requests, CPU, memory and disk.
-- Choose which workflow definition applies to an item.
+- A public Agentry code API declares workflow steps, connections, result
+  handoffs and conditional rework without exposing native MAF graph wiring.
+- MAF constructs and executes the native graph internally; Agentry does not
+  duplicate its scheduler, routing or tool loop.
+- A step accepts an existing `AIAgent`, or Agentry builds one from an
+  `IChatClient`, instructions and tools. Both modes can coexist in a workflow.
+- Agent/client/session ownership must be explicit, with no accidental
+  conversation sharing or assumed concurrency safety.
+- The default develop -> test -> validate workflow is a consumer of the same
+  public path, not a special execution model in the core.
+- YAML/config authoring later feeds this construction path inside the same
+  library. A visual designer or AI generator may follow; neither is needed
+  to validate the initial code-first API.
 
-Open question: is planning a fixed rule set, an agent (a planner role), or
-both, with rules as guardrails around an agent?
+The exact fluent methods, type contracts and supported graph vocabulary
+remain design work. Start with features needed by the reference workflow,
+not every graph pattern the underlying framework can express.
 
-#### 2b. Workflow definition
+#### 2b. Catalog and workflow selection
 
-The template every item of a kind runs. This is what the designer edits.
+Register multiple definitions and expose their identities, descriptions and
+input contracts for discovery. Registration does not start execution.
 
-- Steps, roles, inputs and expected artifacts.
-- Transitions: sequence, parallel branches, conditions, loops (for example
-  "test failed, back to develop").
-- Gates: human or rule-based approvals.
-- Limits: maximum loops, timeouts, escalation.
-- A way to identify the definition used by a run. A code API, a declarative
-  format and a designer are options to evaluate, not prerequisites.
+A direct caller selects a workflow first. Future planners and event
+integrations consume the same catalog and execution entry point. Triage,
+prioritization, decomposition and source-specific routing are deferred;
+they must not be hidden inside registration.
 
-Open questions:
+Definition identity, duplicate registration and future versioning need
+explicit rules. An active run must remain associated with the definition
+that actually started it.
 
-- Fixed graphs per definition, or graphs that agents extend at runtime (a
-  planner adding tasks)?
-- How far to reuse an existing format or engine, or define our own.
+#### 2c. Run and agent tracking
 
-#### 2c. Run engine
+Maintain the distinction between a registered definition, one workflow run,
+a step execution and an agent invocation. Several runs can share a
+definition, and loops can execute the same step repeatedly.
 
-- Execute workflow runs: state, retries, timeouts and cancellation.
-- Durability: survive a restart and resume runs without redoing finished
-  steps.
-- Enforce gates and budgets.
-- Publish run events.
+Track actual starts, active steps/agents and meaningful outcomes from engine
+events and invocation boundaries. An external agent with opaque internals
+still has a known in-progress invocation while Agentry awaits its call.
+Internal token/tool telemetry is additional detail, not a prerequisite for
+showing that invocation as running.
 
-Questions for the first orchestration discussion:
+Expose current-state queries and live correlated events. The UI needs both
+to display multiple runs and their active agents, not merely a static graph
+or disconnected traces. Viewer disconnects must not cancel execution.
 
-- What is a workflow definition, a run, a step and an agent invocation, and
-  which component owns each lifecycle?
-- How do agents exchange context and artifacts without sharing uncontrolled
-  mutable state?
-- How do independent runs execute concurrently within explicit limits?
-- How are failed steps, rejected results, cancellation and human approvals
-  represented?
-- What can safely resume after a restart, and what happens to an interrupted
-  agent call or an external action whose outcome is unknown?
-- Which responsibilities can an existing workflow engine provide, and what
-  must Agentry add?
+Propagate cancellation and bounded execution limits. A cancellation request
+is not confirmation that an external agent stopped. Keep business rejection,
+dependency failure, timeout and cancellation distinct.
 
-Candidates: MAF Workflows (typed graphs, checkpoints, human-in-the-loop,
-OpenTelemetry), MAF orchestration patterns, a custom engine, or a durable
-execution engine (Temporal, Dapr Workflows, Durable Task).
+#### 2d. Runtime host, visibility and future hardening
 
-Known MAF Workflows limits to weigh:
+A separate host starts the application, configures providers and owns
+transport/UI integration. The library remains usable from tests and other
+hosts without depending on Aspire or a particular dashboard.
 
-- The graph is fixed when the workflow is built.
-- Checkpoints happen only between supersteps.
-- The in-process runner is not a durable scheduler. Local disk checkpoints
-  support explicit resumption in another process with a compatible graph,
-  as verified in the orchestration spike.
-- Declarative workflows only support Foundry/Responses-API agents.
+Choose and verify the host and live UI integration before implementing them.
+Sprint 1 retains actual workflow/agent execution visualization; a custom
+designer is a separate, later capability.
+
+Persistence, restart recovery, multi-host ownership and high-scale operation
+are not consequences of exposing a live run inventory. They need explicit
+requirements and validation. The earlier MAF experiment verified compatible
+cross-process checkpoint resumption, not durable scheduling or safe replay
+of an interrupted agent/tool call. See the layer README for the bounded
+historical evidence.
 
 ### 3. Execution infrastructure: sandboxed runs
 
@@ -246,16 +264,18 @@ The mirror of intake: deliver results.
 
 ### Cross-cutting
 
-- **Run events:** an append-only record of everything that happens to an
-  item. It feeds viewers, notifications and audit; recovery also needs
-  compatible checkpoints, invocation records and external-effect reconciliation.
-  Candidate stores: SQLite, PostgreSQL, an event store, a broker.
+- **Run events and current state:** correlated workflow-run, step-execution
+  and agent-invocation observations feed live viewers. Agree snapshot/feed
+  consistency, buffering and retention explicitly. Durable audit/recovery
+  would additionally require persistence and external-effect reconciliation;
+  no store or broker is selected.
 - **Observability:** OpenTelemetry traces per item and per step, with logs and
   metrics. The Aspire dashboard or another OTLP backend can show them.
 - **Control plane:** pause intake, drain, resume, cancel, and answer gates.
-- **Viewer and designer:** start with a console viewer that follows run
-  events, then a designer for inputs, workflows, outputs and policies.
-  Discord can stay a remote control and notification channel.
+- **Viewer and designer:** prove live execution visibility through the
+  approved UI/observability integration first. A visual authoring tool is
+  later work; a console viewer or a new dashboard is not preselected.
+  Discord remains a possible remote-control/notification integration.
 - **Security:** trust levels for inputs, least privilege per role, and
   auditable actions.
 
@@ -268,8 +288,8 @@ delivery guarantees and output connectors can wait.
 | Contract | Between | Carries |
 | --- | --- | --- |
 | Work item | Intake → Orchestration | Identity, source, type, content, trust level, metadata |
-| Workflow definition | Designer → Orchestration | Steps, roles, transitions, gates, limits |
-| Run event | Orchestration → everything | What happened, to which item, run and step, and when |
+| Workflow definition | Agentry authoring → internal engine integration | Steps, agent/capability bindings, transitions, inputs and results; YAML uses this path later |
+| Run state / event | Orchestration → host, viewer and future integrations | Current or changed state correlated to a definition, run, step execution and agent invocation |
 | Execution request / sandbox lease | Orchestration → Execution | Role, workspace, policy, budget, and the returned handle |
 | Artifact | Execution → Orchestration and Outputs | Type, location, provenance |
 | Output | Orchestration → Outputs | Artifacts to deliver, target, required approvals |
@@ -285,25 +305,24 @@ delivery guarantees and output connectors can wait.
 | MAF Workflows | Typed agent graphs, checkpoints, human-in-the-loop | Per-workflow engine, not an intake-to-output factory |
 | Temporal, Dapr Workflows | Durable execution | General purpose; agents and sandboxes not included |
 
-Agentry's value is the combination: intake, per-item multi-agent workflows,
-parallelism with isolation, and integration. It should reuse these tools where
-they fit.
+Agentry's broader value is that combination, reusing existing tools where
+they fit. The immediate layer adds simpler workflow authoring, two agent
+binding modes, a discoverable catalog and live visibility across runs and
+agents; it does not claim that existing ecosystems have no observability.
 
 ## Approach
 
-1. **Orchestration discussion:** explore workflow definitions, agent
-   coordination, execution state and concurrent runs. Separate the workflow
-   engine's responsibilities from agent decisions and execution infrastructure.
-2. **Focused evaluation:** compare candidate engines against those needs.
-   Record tradeoffs before choosing technologies, storage or a definition
-   format.
-3. **Execution proof:** after approval, exercise a small multi-agent workflow
-   through a minimal direct entry point. Validate hand-offs, observable
-   results, bounded concurrency and meaningful failure paths. Define the
-   exact scenario and recovery expectations together before implementation.
-4. **Expand from evidence:** deepen execution infrastructure, planning and
-   controls as needed. Connect external inputs and outputs later, once the
-   workflow execution boundary is understood.
+1. **Settle the implementation slice:** agree the minimal public API,
+   structure/dependencies, agent ownership and runnable host/UI path.
+2. **Prove code-first orchestration:** implement the reusable API, dual agent
+   bindings, catalog, execution tracking and registered development workflow.
+   Validate actual engine execution and live run/agent visibility together.
+3. **Harden concurrent execution and observation:** measure a bounded
+   workload, verify control/state races and reconnect behavior, and document
+   actual limits rather than claiming scale from two overlapping runs.
+4. **Extend authoring from evidence:** add an agreed YAML vocabulary that
+   uses the validated code-first construction path. Defer visual/AI authoring,
+   durable recovery and other layers until their scope is agreed.
 
 Sprint goals, work items, expected outputs and progress are tracked separately
 in [sprint.md](sprint.md). This plan keeps the broader architecture and direction;
