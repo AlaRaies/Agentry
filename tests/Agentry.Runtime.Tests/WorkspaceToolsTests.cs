@@ -80,6 +80,39 @@ public sealed class WorkspaceToolsTests
     }
 
     [TestMethod]
+    public async Task RunCheckAsync_ShouldReportFailingTests_WhenTheWorkspaceWasNeverRestored()
+    {
+        // Arrange
+        using var fixture = await WorkspaceFixture.CreateAsync();
+        var project = Path.Combine(fixture.Workspace.Path, "tests", "Failing.Tests");
+        Directory.CreateDirectory(project);
+        await File.WriteAllTextAsync(Path.Combine(fixture.Workspace.Path, "Agentry.slnx"),
+            """<Solution><Project Path="tests/Failing.Tests/Failing.Tests.csproj" /></Solution>""");
+        await File.WriteAllTextAsync(Path.Combine(project, "Failing.Tests.csproj"), """
+            <Project Sdk="Microsoft.NET.Sdk">
+              <PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup>
+              <ItemGroup><PackageReference Include="MSTest" Version="4.2.3" /></ItemGroup>
+            </Project>
+            """);
+        await File.WriteAllTextAsync(Path.Combine(project, "FailingTests.cs"), """
+            [Microsoft.VisualStudio.TestTools.UnitTesting.TestClass]
+            public sealed class FailingTests
+            {
+                [Microsoft.VisualStudio.TestTools.UnitTesting.TestMethod]
+                public void Check_ShouldFail_WhenRun() => Microsoft.VisualStudio.TestTools.UnitTesting.Assert.Fail();
+            }
+            """);
+        using var tools = new WorkspaceTools(fixture.Workspace, fixture.Commands);
+
+        // Act
+        var result = await tools.RunCheckAsync("test");
+
+        // Assert
+        var exitCode = System.Text.Json.JsonSerializer.SerializeToElement(result).GetProperty("ExitCode").GetInt32();
+        Assert.AreNotEqual(0, exitCode);
+    }
+
+    [TestMethod]
     public async Task RunCheckAsync_ShouldRejectShellInput_WhenTheCheckIsNotAllowlisted()
     {
         // Arrange

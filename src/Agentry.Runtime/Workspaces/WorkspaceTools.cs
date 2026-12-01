@@ -175,8 +175,8 @@ public sealed class WorkspaceTools(GitWorkspace workspace, ProcessRunner command
         string[] arguments = check switch
         {
             "restore" => ["restore", "Agentry.slnx", "--nologo"],
-            "build" => ["build", "Agentry.slnx", "--no-restore", "--nologo"],
-            "test" => ["test", "Agentry.slnx", "--no-restore", "--nologo"],
+            "build" => ["build", "Agentry.slnx", "--nologo"],
+            "test" => ["test", "Agentry.slnx", "--nologo"],
             "format" => ["format", "Agentry.slnx", "--verify-no-changes", "--no-restore"],
             _ => throw new ArgumentException("Choose restore, build, test or format.", nameof(check)),
         };

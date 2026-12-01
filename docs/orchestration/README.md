@@ -297,7 +297,16 @@ cause in Aspire structured logs: the `develop` step result failed JSON parsing
 at `'I'`. `AgentResponse.Text` concatenates every message, including progress
 narration that tool-using agents send before their final JSON. Result mapping
 now parses only the final text message and reports message counts/lengths,
-not agent content, when it is invalid. Successful live execution is still
+not agent content, when it is invalid.
+
+Run `70f81022` then completed Dev → Test → Validate with `Completed`
+outcomes, but independent verification found 3 of the agent's 4 new catalog
+tests failing (its helper built an invalid workflow). The three test reports
+said `ExitCode: 0` with empty output: on a never-restored worktree,
+`dotnet test Agentry.slnx --no-restore` exits 0 without running anything, and
+the agents never ran `restore`. The `build` and `test` checks now restore
+implicitly, and a regression test proves an unrestored failing test is
+reported as failed. Successful live execution with truthful evidence is still
 pending.
 
 The host provides run-level polling and safe run metadata logs/OTLP spans,
