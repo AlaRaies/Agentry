@@ -58,7 +58,7 @@ changes. Preserve user changes and do not restore deleted files without approval
 
 ## Tests and completion
 
-- Classes/files: `<SUT>Tests` / `<SUT>Tests.cs`. Methods:
+- Use MSTest. Classes/files: `<SUT>Tests` / `<SUT>Tests.cs`. Methods:
   `<MethodUnderTest>_Should<ExpectedBehavior>_When<Condition>`.
   Separate **Arrange**, **Act**, **Assert** into three clear blocks.
 - Test observable contracts and meaningful failure paths, one scenario per test.
@@ -69,5 +69,5 @@ changes. Preserve user changes and do not restore deleted files without approval
   Get approval for analyzer packages/thresholds; fix warnings, not blanket suppressions.
 - Keep changes surgical, documentation current and sprint evidence honest.
   Use readable Agentry/sprint commit subjects.
-  No projects exist yet: do not scaffold temporary ones or claim compiler/analyzer
-  enforcement. Report verified behavior, limitations and blocked checks explicitly.
+  Use Agentry.slnx for build/test/format checks; an empty test project is not
+  regression coverage. Report verified behavior, limitations and blocked checks.

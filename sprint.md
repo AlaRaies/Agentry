@@ -10,11 +10,16 @@ responsibilities and open decisions are in
 Refined on 2026-12-01 following the code-first API, dual agent-binding,
 workflow-catalog and live execution-tracking discussion.
 
-The sequence below is a **proposed delivery breakdown of the agreed
-direction**, not approval to implement every item. Sprint 1 remains open;
-review its revised backlog and the outstanding API/host/dependency choices
-before restructuring code. No new sprint or implementation is started by
-this documentation update.
+The user authorized starting Sprint 1 on 2026-12-01 after committing the
+rules and planning changes. S1-03 is now in progress: settle the concrete
+setup and public contracts before implementation. This does not approve
+unresolved API, dependency, provider or host/UI choices. Sprints 2 and 3
+remain proposed delivery slices, not implementation approval.
+
+The user subsequently approved the first library workflow and the authoring/
+native-execution subset it needs: declared outcome edges, a configurable
+three-cycle limit and saved attempt data that starts a new run. Broader
+S1-03 catalog/observation/host decisions remain open.
 
 ## Tracking rules
 
@@ -37,7 +42,7 @@ this documentation update.
 
 | Sprint | Name | Status | Progress |
 | --- | --- | --- | --- |
-| 1 | Code-first orchestration and live execution foundations | In progress - reopened; revised backlog awaiting review | 2 of 12 items done; implementation pending |
+| 1 | Code-first orchestration and live execution foundations | In progress - authoring/reference-workflow slice | 2 of 12 items done; reference workflow executes through MAF |
 | 2 | Concurrent execution and observation hardening | Draft | 0 of 6 items done |
 | 3 | YAML authoring through the validated orchestration API | Draft | 0 of 6 items done |
 
@@ -52,7 +57,7 @@ from the earlier draft are not approved requirements.
 
 ## Sprint 1 - Code-first orchestration and live execution foundations
 
-**Status:** In progress - reopened; revised backlog awaiting review
+**Status:** In progress - approved authoring/reference-workflow slice
 
 ### Goal
 
@@ -115,15 +120,15 @@ require all providers to expose their internal tools/tokens.
 | ID | Item | Expected result | Status | Prerequisites / evidence |
 | --- | --- | --- | --- | --- |
 | S1-01 | Record the agreed layer responsibilities | Code-first abstraction, dual agent bindings, catalog, tracking and deferred authoring are distinguished from implementation choices | Done | Refined layer README and project plan; exact APIs/host remain open |
-| S1-02 | Record contributor rules | SOLID, Clean C#, security, justified patterns, standard repository layout, SUT test naming and AAA are explicit | Done | .github/copilot-instructions.md is the sole coding-rule source, with .editorconfig and .gitattributes; compiler/analyzer enforcement is unverified until projects exist |
-| S1-03 | Agree the implementation contracts and setup | Public authoring/execution/query/event contracts, concrete projects, compatible dependencies, agent ownership and host/UI are approved | Pending | Root layout and removal of the experiment are settled; remaining decisions include initial limits, retention and snapshot/feed consistency; no storage or provider assumed |
-| S1-04 | Implement code-first workflow authoring | Agentry constructs the needed native MAF graph internally; handoffs and conditional rework are expressible without caller MAF graph wiring | Pending | Requires S1-03 |
-| S1-05 | Implement both agent-binding modes | Supplied agents and IChatClient-configured agents participate in steps with explicit client/session ownership and cancellation | Pending | Requires S1-04; validate unsupported/conflicting configuration before dispatch |
+| S1-02 | Record contributor rules | SOLID, Clean C#, security, justified patterns, standard repository layout, SUT test naming and AAA are explicit | Done | .github/copilot-instructions.md, .editorconfig and .gitattributes; nullable/SDK/style analysis and warnings-as-errors verified on the foundation build; architecture/security still require review and behavior tests |
+| S1-03 | Agree the implementation contracts and setup | Public authoring/execution/query/event contracts, concrete projects, compatible dependencies, agent ownership and host/UI are approved | In progress | User approved implementing the first library workflow with declared rework edges, three cycles and a retryable attempt that starts a new run; broader catalog/observation/host decisions remain open |
+| S1-04 | Implement code-first workflow authoring | Agentry constructs the needed native MAF graph internally; handoffs and conditional rework are expressible without caller MAF graph wiring | In progress | Approved subset implemented: AIWorkflowBuilder validates/freezes outcome routes; AIWorkflow compiles and executes a native MAF graph; no catalog/UI acceptance claimed |
+| S1-05 | Implement both agent-binding modes | Supplied agents and IChatClient-configured agents participate in steps with explicit client/session ownership and cancellation | In progress | Both WorkflowAgent constructors exercised through MAF with controlled chat responses; tools remain agent-selected; default session handling delegated to backend; shared binding serializes calls; broader factory policies remain open |
 | S1-06 | Implement the workflow catalog | Multiple definitions can be registered, listed and selected; registration has no execution side effects | Pending | Requires S1-03; agree identities, input metadata and duplicate behavior |
 | S1-07 | Implement execution tracking and observation | Runs, repeated step executions and agent invocations have correlated state queries/live events, including opaque supplied agents | Pending | Requires S1-04, S1-05 and S1-06; bounded execution/observation; disconnect does not cancel |
-| S1-08 | Register the default development workflow | Develop/test/validate and bounded rework use the public API, real result contracts and the normal registration/execution path | Pending | Requires S1-04, S1-05 and S1-06; agree role tools, evidence and acceptance task |
+| S1-08 | Register the default development workflow | Develop/test/validate and bounded rework use the public API, real result contracts and the normal registration/execution path | In progress | Library definition implemented through the public builder; Dev/Test/Validate and all rework branches, exhaustion and saved-attempt retry verified; catalog registration and live role/tool/task acceptance still pending |
 | S1-09 | Integrate live execution visualization | Approved host/UI shows multiple actual runs and their active agents, with correlated diagnostic telemetry | Pending | Requires S1-07 and S1-08, using host/UI approved in S1-03; report capability gaps rather than substitute static graphs |
-| S1-10 | Verify reusable behavior through the real engine | Focused tests cover bindings, catalog, routing/handoffs, state, opaque agents, concurrency, failures and cancellation through Agentry | Pending | Requires S1-04 through S1-09 for final acceptance; add focused tests alongside implementation; controlled agents are labeled |
+| S1-10 | Verify reusable behavior through the real engine | Focused tests cover bindings, catalog, routing/handoffs, state, opaque agents, concurrency, failures and cancellation through Agentry | In progress | 28 cases cover native MAF execution with controlled chat responses, a non-development graph, both bindings, typed handoffs, rework, retry serialization, overlapping runs, errors and cancellation; catalog/active-state/UI checks remain pending |
 | S1-11 | Perform opt-in real-agent acceptance | An approved disposable development task produces real artifacts and independent test evidence; its active agents/runs are visible live | Pending | Requires S1-08 and S1-09; explicit service opt-in, provider/tool policy and workspace authorization; no live success inferred from controlled outputs |
 | S1-12 | Review and close the foundations | Scoped build/tests/format checks, documented evidence, usable examples and limitations satisfy the sprint acceptance | Pending | Requires S1-10 and S1-11; do not close while live execution/UI acceptance is blocked |
 
@@ -154,12 +159,16 @@ require all providers to expose their internal tools/tokens.
 
 ### Progress
 
-- Completed: 2 of 12 items, both documentation. No library implementation
-  item is complete.
-- Current focus: Review this delivery breakdown and settle S1-03 before
-  changing implementation.
-- Blockers: Exact API/project/dependency choices, host/UI integration,
-  agent ownership and the live acceptance setup need agreement.
+- Completed: 2 of 12 items. The approved authoring/reference-workflow slice
+  is implemented; the broader acceptance of these items remains open.
+- Current evidence: 28 regression cases exercise the public library API,
+  including actual MAF graph execution with controlled model responses.
+  The host can execute SoftwareDevelopmentWorkflow and serialize/retry
+  exhausted attempts without resuming an old agent session. No host project,
+  provider, UI dependency or persistent store was added.
+- Blockers: Public API/lifetime/limit contracts, host/UI integration and
+  the live acceptance setup need agreement. Parallel DevUI and SignalR/graph
+  research is documented in the layer README; runtime checks remain required.
 - Scope change: Code-based authoring now belongs to Agentry's public API;
   callers do not build MAF graphs. Catalog and run/agent visibility are
   first-class deliverables. YAML stays later within the same library.
@@ -168,8 +177,42 @@ require all providers to expose their internal tools/tokens.
 
 Open. The removed experiment's 19 historical controlled tests are engine
 evidence, not acceptance of these deliverables. They are not runnable in the
-current tree. Documentation now follows the standard docs layout; no
-replacement implementation projects have been created.
+current tree. The new library executes the reference workflow through MAF;
+its regression cases are controlled evidence, not live-agent
+acceptance. Catalog registration, active-run tracking and UI remain unfinished.
+
+### Next slice proposal - workflow catalog and registration
+
+**Status:** Proposed for review, not implementation approval. This advances
+S1-06 and the registration portion of S1-08 within the existing library.
+
+**Goal:** A host registers multiple Agentry workflow definitions, lists the
+available definitions/topology and selects one by identity for normal execution.
+
+Proposed scope:
+
+- Reuse AIWorkflow.Id and the existing immutable definitions. Propose
+  case-sensitive ordinal identities, reject duplicates and report unknown
+  identities explicitly; no silent replacement or versioning scheme.
+- Add a small in-memory catalog with read-only discovery and lookup.
+  Registration must not invoke agents, access artifact links or start runs.
+- Provide the host registration seam in the agreed AddAIWorkflow direction.
+  Review DI lifetime/dependency requirements before implementation; do not
+  introduce a host project, agent factories or new ownership rules implicitly.
+- Register SoftwareDevelopmentWorkflow through this path rather than
+  adding a special development-only catalog or execution route.
+
+Acceptance: register the development definition and a non-development
+definition, list/select both, reject duplicates, handle missing identities,
+prove registration has no execution side effects, and execute a selected
+definition through the existing native MAF path. Preserve the existing
+regressions and run build/format checks.
+
+Not included: planner/event selection, YAML, persistence, runtime run inventory
+or a UI. After this slice, agree S1-07's run/step/invocation identities,
+state queries, bounded event feed and snapshot/reconnect behavior. Then wire
+the approved host/live viewer in S1-09; SignalR remains a researched candidate,
+not an already selected dependency.
 
 ## Sprint 2 - Concurrent execution and observation hardening
 

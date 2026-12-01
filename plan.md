@@ -16,9 +16,17 @@ workflow; YAML construction belongs in the same library later.
 
 Sprint 1 remains open. Its revised backlog retains real engine execution and
 live workflow/agent visualization as acceptance requirements. The proposed
-sequence and progress are in [sprint.md](sprint.md); the rewritten backlog
-requires review before implementation proceeds. This planning update does
-not select package versions, a host/UI, storage or a provider.
+sequence and progress are in [sprint.md](sprint.md). The user authorized
+starting Sprint 1; S1-03 is reviewing the concrete setup and contracts.
+The initial .NET 10 library/test setup is approved with MAF Workflows 1.28.0
+and MSTest. This does not implicitly approve public API contracts, host/UI,
+storage or provider choices.
+
+The subsequently approved first-workflow slice is implemented: Dev -> Test ->
+Validate through Agentry's builder and native MAF, declared rework edges,
+three development cycles by default and serializable attempt data for a new
+run later. Controlled engine tests pass; no host, catalog, active-run UI or
+live-provider acceptance is delivered by this slice.
 
 The repository layout is agreed: production projects under src, tests under
 tests, technical documentation under docs and Copilot instructions under
