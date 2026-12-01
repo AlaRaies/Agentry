@@ -38,6 +38,14 @@ public sealed class ProcessRunner(IOptions<RuntimeOptions> options)
         process.StartInfo.Environment.Remove("Runtime__ApiKey");
         process.StartInfo.Environment.Remove("Parameters__agentry-api-key");
         process.StartInfo.Environment.Remove("Parameters__agentry_api_key");
+
+        // Child tools such as test hosts would otherwise export telemetry as this runtime.
+        foreach (var name in process.StartInfo.Environment.Keys
+                     .Where(name => name.StartsWith("OTEL_", StringComparison.OrdinalIgnoreCase))
+                     .ToList())
+        {
+            process.StartInfo.Environment.Remove(name);
+        }
         process.StartInfo.Environment["GIT_TERMINAL_PROMPT"] = "0";
         process.StartInfo.Environment["DOTNET_CLI_WORKLOAD_UPDATE_NOTIFY_DISABLE"] = "true";
         process.Start();

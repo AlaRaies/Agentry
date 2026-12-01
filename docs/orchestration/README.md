@@ -306,7 +306,18 @@ said `ExitCode: 0` with empty output: on a never-restored worktree,
 `dotnet test Agentry.slnx --no-restore` exits 0 without running anything, and
 the agents never ran `restore`. The `build` and `test` checks now restore
 implicitly, and a regression test proves an unrestored failing test is
-reported as failed. Successful live execution with truthful evidence is still
+reported as failed.
+
+Run `62a9d202` (Aspire AppHost) then completed Dev → Test → Validate with
+truthful evidence: each test report ran 68 tests (35 orchestration, 33
+runtime), all passing, and independent re-verification of the worktree
+reproduced 68/68 plus clean formatting. The developer produced
+`WorkflowCatalog` (ordinal registration order, ordinal lookup, duplicate
+rejection, `KeyNotFoundException` for unknown IDs) with five focused tests.
+That run also showed child test hosts inheriting the runtime's `OTEL_*`
+settings and exporting their logs as `agentry-runtime`; `ProcessRunner` now
+removes `OTEL_*` variables from child processes. The catalog changes remain
+uncommitted in the run worktree pending review; live UI visibility is still
 pending.
 
 The host provides run-level polling and safe run metadata logs/OTLP spans,
