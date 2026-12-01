@@ -1,4 +1,0 @@
-<Solution>
-  <Project Path="Spike.Tests/Agentry.Orchestration.Spike.Tests.csproj" />
-  <Project Path="Spike/Agentry.Orchestration.Spike.csproj" />
-</Solution>
