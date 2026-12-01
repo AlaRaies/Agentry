@@ -351,6 +351,18 @@ reviewable artifact. Causes and changes:
 All three roles still use the same configured model; model selection is
 deferred.
 
+Run `30394f9f` (commit `871c54b`) exercised these changes. Repository
+conventions were loaded; the developer ran restore, build, test and format
+twice; the tester added tests and reran the checks; the validator read the diff,
+eight files and the check reports, then wrote a review report with a
+requirement-to-evidence table and no findings. The resulting
+`AIWorkflowCatalog` has XML documentation, accurate argument exceptions, a lock
+and eleven convention-named tests; independent re-verification reproduced
+82/82 tests (44 orchestration, 38 runtime) and clean formatting. The run used
+95 of its 100 workspace-tool calls (developer 49, tester 27, validator 19), so
+a rework iteration would exhaust the run budget. The review header's
+`git diff --stat` omits untracked files; the status section lists them.
+
 The host provides run-level polling and safe run metadata logs/OTLP spans,
 not the reusable workflow catalog, active-step/invocation inventory, live
 event feed or agent graph. Aspire's resource graph is not workflow/agent
