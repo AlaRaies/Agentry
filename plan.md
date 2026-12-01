@@ -2,16 +2,18 @@
 
 ## Status
 
-Early discussion draft. Nothing is decided or implemented. This document
-names the layers, what each one is responsible for, and the questions to
-answer. Technology choices are listed as **candidates**, not decisions. Each
-layer gets its decisions when we design it, and every sprint needs approval
-before implementation.
+Overview of the broader architecture. This document names the layers,
+responsibilities and longer-term questions. Options remain **candidates**
+unless selected in a layer's decision record. The Sprint 1 orchestration
+baseline and bounded execution evidence are in
+[Agentry.Orchestration/README.md](Agentry.Orchestration/README.md).
+Production implementation requires a separately approved sprint.
 
-The current focus is **orchestration and workflow execution**. Input
-connectors are deferred: we first explore how to define, start, coordinate and
-observe workflow runs, then connect external sources later. The sections
-below describe the broader architecture, not an approved implementation scope.
+The current focus is **orchestration and workflow execution**. Sprint 1
+completed that layer's design baseline and a controlled MAF spike; it did
+not implement the production layer. Input connectors remain deferred.
+The sections below describe the broader architecture, not an approved
+implementation scope.
 
 ## Idea
 
@@ -180,7 +182,9 @@ Known MAF Workflows limits to weigh:
 
 - The graph is fixed when the workflow is built.
 - Checkpoints happen only between supersteps.
-- There is no local cross-process durability.
+- The in-process runner is not a durable scheduler. Local disk checkpoints
+  support explicit resumption in another process with a compatible graph,
+  as verified in the orchestration spike.
 - Declarative workflows only support Foundry/Responses-API agents.
 
 ### 3. Execution infrastructure: sandboxed runs
@@ -243,7 +247,8 @@ The mirror of intake: deliver results.
 ### Cross-cutting
 
 - **Run events:** an append-only record of everything that happens to an
-  item. It is the single source for viewers, notifications, audit and resume.
+  item. It feeds viewers, notifications and audit; recovery also needs
+  compatible checkpoints, invocation records and external-effect reconciliation.
   Candidate stores: SQLite, PostgreSQL, an event store, a broker.
 - **Observability:** OpenTelemetry traces per item and per step, with logs and
   metrics. The Aspire dashboard or another OTLP backend can show them.

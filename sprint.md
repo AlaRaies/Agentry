@@ -5,9 +5,10 @@
 This file tracks sprint goals, work items, expected outputs and progress.
 The broader architecture, candidates and open questions stay in [plan.md](plan.md).
 
-Sprint 1 is approved and in progress as a design sprint with a bounded
-execution spike. The initial
-focus is orchestration and workflow execution; input connectors are deferred.
+Sprint 1 is completed as a design sprint with a bounded execution spike.
+The orchestration baseline is documented; production implementation and
+live-agent acceptance require a separately approved sprint. Input connectors
+remain deferred.
 
 ## Tracking
 
@@ -26,11 +27,11 @@ focus is orchestration and workflow execution; input connectors are deferred.
 
 | Sprint | Name | Status | Progress |
 | --- | --- | --- | --- |
-| 1 | Orchestration layer design | In progress | 1 of 7 items done |
+| 1 | Orchestration layer design | Completed | 7 of 7 items done |
 
 ## Sprint 1 - Orchestration layer design
 
-**Status:** In progress
+**Status:** Completed (2026-12-01)
 
 ### Goal
 
@@ -77,27 +78,39 @@ loading and code generation are deferred until the hand-built path is understood
 | ID | Item | Expected result | Status | Evidence or blocker |
 | --- | --- | --- | --- | --- |
 | S1-01 | Establish the design scope and decision record | Sprint scope and README location are recorded | Done | This sprint and the README's scope section |
-| S1-02 | Define responsibilities and concepts | Agreed boundaries, terminology and ownership | In progress | D1 agreed: execute existing workflows; authoring is deferred. Detailed model remains proposed |
-| S1-03 | Design workflow and agent execution | Agreed hand-offs, context ownership, concurrency and gates | Pending | Requires S1-02 |
-| S1-04 | Evaluate engines and dependencies | MAF execution spike and documented tradeoffs support a selection | Pending | Hand-built dev-test-validate experiment agreed; no production dependency selected |
-| S1-05 | Design state and failure handling | Agreed retries, cancellation, durability and recovery semantics | Pending | Requires S1-03 and S1-04 |
-| S1-06 | Consolidate architecture and validation | Component interactions, dependency direction and acceptance scenarios documented | Pending | Requires S1-02 through S1-05 |
-| S1-07 | Review and agree on the design | README decisions approved; material questions resolved or explicitly deferred | Pending | Requires S1-06 |
+| S1-02 | Define responsibilities and concepts | Selected boundaries, terminology and ownership | Done | README concepts, control boundary and decisions D1, D4, D5 and D8 |
+| S1-03 | Design workflow and agent execution | Selected hand-offs, context ownership, concurrency and gates | Done | README execution/session policy and approval boundary; controlled hand-offs, concurrent runs and gating verified |
+| S1-04 | Evaluate MAF workflow execution | Working spike and documented tradeoffs inform the engine decision | Done | 19 controlled tests, CLI scenarios, graph export and cross-process checkpoint recovery; D3 selects MAF |
+| S1-05 | Design state and failure handling | Selected retries, cancellation, durability and recovery semantics | Done | Lifecycle, separate metadata/checkpoint stores and conservative reconciliation specified; D6-D9 |
+| S1-06 | Consolidate architecture and validation | Component interactions, dependency direction and acceptance scenarios documented | Done | README responsibility split, selected dependencies, evidence and implementation acceptance matrix |
+| S1-07 | Review and finalize the design baseline | Decisions selected, deliverables checked, material questions resolved or explicitly deferred | Done | Baseline finalized under the request to complete this sprint; tests, warning-free build, formatting and document checks verified |
 
 ### Progress
 
-- Completed: 1 of 7 items. This is an item count, not an effort estimate.
-- Current focus: Responsibilities and concepts (S1-02). Workflow authoring
-  is separated from execution; future dynamic authoring must be considered
-  without choosing code generation prematurely.
-- Blockers: None recorded; architecture and dependency choices await discussion.
+- Completed: 7 of 7 items.
+- Current focus: Sprint closed. No subsequent implementation sprint started.
+- Blockers: None for the design deliverable. Live provider integration,
+  operational persistence, artifact enforcement and sandbox behavior remain
+  implementation acceptance gates, not verified production capabilities.
 - Scope changes: Include a bounded MAF execution spike to inform the design;
-  no production implementation or YAML loader.
+  focus the engine evaluation on MAF first. No production implementation or
+  YAML loader.
 
 ### Outcome
 
-Pending. The design record has been started; architecture and dependencies
-are not yet selected.
+Delivered the orchestration design baseline in
+[Agentry.Orchestration/README.md](Agentry.Orchestration/README.md):
+MAF execution with thin Agentry run management, Copilot-backed role
+invocations with explicit context, immutable artifact identity, versioned
+definitions, SQLite operational metadata and private MAF checkpoints,
+durable workflow gates, and conservative interruption/recovery semantics.
+
+The bounded spike verifies 19 controlled cases, including approval/rejection
+and pending-request resumption in another process. Build with warnings as
+errors and formatting checks pass. This does not claim live Copilot,
+SQLite adapter or sandbox acceptance; the README defines the required
+future implementation checks. YAML loading, input connectors, a designer
+and distributed execution remain explicitly deferred.
 
 ## Sprint template
 
