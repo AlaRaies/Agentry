@@ -1,8 +1,11 @@
 <Solution>
   <Folder Name="/src/">
+    <Project Path="src/Agentry.AppHost/Agentry.AppHost.csproj" />
     <Project Path="src/Agentry.Orchestration/Agentry.Orchestration.csproj" />
+    <Project Path="src/Agentry.Runtime/Agentry.Runtime.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Agentry.Orchestration.Tests/Agentry.Orchestration.Tests.csproj" />
+    <Project Path="tests/Agentry.Runtime.Tests/Agentry.Runtime.Tests.csproj" />
   </Folder>
 </Solution>

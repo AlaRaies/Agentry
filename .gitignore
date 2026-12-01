@@ -56,3 +56,7 @@ CodeCoverage/
 TestResult.xml
 nunit-*.xml
 /.vs
+*.csproj.user
+
+# Local workflow worktrees and private attempt evidence
+.agentry/

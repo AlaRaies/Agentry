@@ -18,8 +18,10 @@ remain proposed delivery slices, not implementation approval.
 
 The user subsequently approved the first library workflow and the authoring/
 native-execution subset it needs: declared outcome edges, a configurable
-three-cycle limit and saved attempt data that starts a new run. Broader
-S1-03 catalog/observation/host decisions remain open.
+three-cycle limit and saved attempt data that starts a new run. The later
+approved dogfooding setup adds default coding agents, a Copilot `fusion`
+runtime and Aspire hosting. Broader catalog/observation/UI decisions remain
+open; the host does not close those deliverables.
 
 ## Tracking rules
 
@@ -42,7 +44,7 @@ S1-03 catalog/observation/host decisions remain open.
 
 | Sprint | Name | Status | Progress |
 | --- | --- | --- | --- |
-| 1 | Code-first orchestration and live execution foundations | In progress - authoring/reference-workflow slice | 2 of 12 items done; reference workflow executes through MAF |
+| 1 | Code-first orchestration and live execution foundations | In progress - authoring and approved dogfooding host | 2 of 12 items done; native workflow and local host verified, live/UI acceptance open |
 | 2 | Concurrent execution and observation hardening | Draft | 0 of 6 items done |
 | 3 | YAML authoring through the validated orchestration API | Draft | 0 of 6 items done |
 
@@ -53,7 +55,9 @@ again against what the code-first implementation actually supports.
 The previous Sprint 2 experimental real-agent draft is superseded. The
 reference workflow's real-agent acceptance belongs to Sprint 1 below, not
 to another console experiment. Storage, recovery and a Copilot-only runtime
-from the earlier draft are not approved requirements.
+from the earlier draft were not approved requirements. The subsequent
+explicitly approved local Copilot runtime below is a bounded dogfooding
+consumer, not approval of that older draft.
 
 ## Sprint 1 - Code-first orchestration and live execution foundations
 
@@ -83,9 +87,9 @@ Included:
 - Validate the registered reference workflow through the real engine and
   the approved UI/observability integration.
 
-The library is not a console executable. A separate runnable host is a
-consumer; its shape and UI integration are still decisions, not preselected
-projects. Use src for production projects, tests for test projects, docs for
+The library is not a console executable. The approved separate runtime and
+Aspire AppHost are consumers; live workflow/agent UI integration remains
+undecided. Use src for production projects, tests for test projects, docs for
 technical documentation and .github for Copilot instructions. The user
 removed the old experiment; do not restore it as the library.
 
@@ -121,14 +125,14 @@ require all providers to expose their internal tools/tokens.
 | --- | --- | --- | --- | --- |
 | S1-01 | Record the agreed layer responsibilities | Code-first abstraction, dual agent bindings, catalog, tracking and deferred authoring are distinguished from implementation choices | Done | Refined layer README and project plan; exact APIs/host remain open |
 | S1-02 | Record contributor rules | SOLID, Clean C#, security, justified patterns, standard repository layout, SUT test naming and AAA are explicit | Done | .github/copilot-instructions.md, .editorconfig and .gitattributes; nullable/SDK/style analysis and warnings-as-errors verified on the foundation build; architecture/security still require review and behavior tests |
-| S1-03 | Agree the implementation contracts and setup | Public authoring/execution/query/event contracts, concrete projects, compatible dependencies, agent ownership and host/UI are approved | In progress | User approved implementing the first library workflow with declared rework edges, three cycles and a retryable attempt that starts a new run; broader catalog/observation/host decisions remain open |
+| S1-03 | Agree the implementation contracts and setup | Public authoring/execution/query/event contracts, concrete projects, compatible dependencies, agent ownership and host/UI are approved | In progress | First-workflow contracts and subsequent default agents/native Copilot fusion runtime/Aspire setup approved; catalog, reusable observation and live UI contracts remain open |
 | S1-04 | Implement code-first workflow authoring | Agentry constructs the needed native MAF graph internally; handoffs and conditional rework are expressible without caller MAF graph wiring | In progress | Approved subset implemented: AIWorkflowBuilder validates/freezes outcome routes; AIWorkflow compiles and executes a native MAF graph; no catalog/UI acceptance claimed |
 | S1-05 | Implement both agent-binding modes | Supplied agents and IChatClient-configured agents participate in steps with explicit client/session ownership and cancellation | In progress | Both WorkflowAgent constructors exercised through MAF with controlled chat responses; tools remain agent-selected; default session handling delegated to backend; shared binding serializes calls; broader factory policies remain open |
 | S1-06 | Implement the workflow catalog | Multiple definitions can be registered, listed and selected; registration has no execution side effects | Pending | Requires S1-03; agree identities, input metadata and duplicate behavior |
-| S1-07 | Implement execution tracking and observation | Runs, repeated step executions and agent invocations have correlated state queries/live events, including opaque supplied agents | Pending | Requires S1-04, S1-05 and S1-06; bounded execution/observation; disconnect does not cancel |
+| S1-07 | Implement execution tracking and observation | Runs, repeated step executions and agent invocations have correlated state queries/live events, including opaque supplied agents | Pending | Host-only bounded run queue/snapshots now exist; reusable run/step/invocation tracking and snapshot/feed contracts remain unimplemented; requires S1-04, S1-05 and S1-06 |
 | S1-08 | Register the default development workflow | Develop/test/validate and bounded rework use the public API, real result contracts and the normal registration/execution path | In progress | Library definition implemented through the public builder; Dev/Test/Validate and all rework branches, exhaustion and saved-attempt retry verified; catalog registration and live role/tool/task acceptance still pending |
 | S1-09 | Integrate live execution visualization | Approved host/UI shows multiple actual runs and their active agents, with correlated diagnostic telemetry | Pending | Requires S1-07 and S1-08, using host/UI approved in S1-03; report capability gaps rather than substitute static graphs |
-| S1-10 | Verify reusable behavior through the real engine | Focused tests cover bindings, catalog, routing/handoffs, state, opaque agents, concurrency, failures and cancellation through Agentry | In progress | 28 cases cover native MAF execution with controlled chat responses, a non-development graph, both bindings, typed handoffs, rework, retry serialization, overlapping runs, errors and cancellation; catalog/active-state/UI checks remain pending |
+| S1-10 | Verify reusable behavior through the real engine | Focused tests cover bindings, catalog, routing/handoffs, state, opaque agents, concurrency, failures and cancellation through Agentry | In progress | 56 cases pass: 29 library cases with controlled chat/native MAF and 27 host/auth/admission/lifecycle/permission/Git tool cases; catalog/active-state/live-provider/UI checks remain pending |
 | S1-11 | Perform opt-in real-agent acceptance | An approved disposable development task produces real artifacts and independent test evidence; its active agents/runs are visible live | Pending | Requires S1-08 and S1-09; explicit service opt-in, provider/tool policy and workspace authorization; no live success inferred from controlled outputs |
 | S1-12 | Review and close the foundations | Scoped build/tests/format checks, documented evidence, usable examples and limitations satisfy the sprint acceptance | Pending | Requires S1-10 and S1-11; do not close while live execution/UI acceptance is blocked |
 
@@ -161,13 +165,13 @@ require all providers to expose their internal tools/tokens.
 
 - Completed: 2 of 12 items. The approved authoring/reference-workflow slice
   is implemented; the broader acceptance of these items remains open.
-- Current evidence: 28 regression cases exercise the public library API,
-  including actual MAF graph execution with controlled model responses.
-  The host can execute SoftwareDevelopmentWorkflow and serialize/retry
-  exhausted attempts without resuming an old agent session. No host project,
-  provider, UI dependency or persistent store was added.
-- Blockers: Public API/lifetime/limit contracts, host/UI integration and
-  the live acceptance setup need agreement. Parallel DevUI and SignalR/graph
+- Current evidence: 56 regressions pass; full build has zero warnings/errors
+  and formatting passes. Default role presets and a native Copilot-backed
+  runtime are implemented. Actual Aspire startup/readiness and HTTPS
+  health/auth/disabled-trigger checks passed; the validation AppHost stopped.
+  No paid model run or self-modifying task was executed.
+- Blockers: Catalog/observation contracts, live UI integration and the live
+  acceptance task/setup remain open. Parallel DevUI and SignalR/graph
   research is documented in the layer README; runtime checks remain required.
 - Scope change: Code-based authoring now belongs to Agentry's public API;
   callers do not build MAF graphs. Catalog and run/agent visibility are
@@ -183,8 +187,23 @@ acceptance. Catalog registration, active-run tracking and UI remain unfinished.
 
 ### Next slice proposal - workflow catalog and registration
 
-**Status:** Proposed for review, not implementation approval. This advances
+**Status:** Proposed first dogfooding task, not implementation approval. This advances
 S1-06 and the registration portion of S1-08 within the existing library.
+
+The approved prerequisite setup is implemented: library-owned default
+develop/test/validate definitions, configurable `fusion` models, an authenticated
+HTTP trigger/status host and Aspire hosting. Execution is off by default.
+Each actual run will use a clean, pinned source commit and its own shared
+branch/worktree; agents choose their tools and no automatic commit/merge runs.
+The current host has one active worker and run-level polling only. It is not
+an OS sandbox, workflow catalog, event feed or live agent viewer. See the
+layer README for limits, setup and private evidence handling.
+
+Before submitting a live catalog task, review/commit this runner setup and
+authorize the task, Copilot usage and workspace. The assistant will trigger
+Agentry's real workflow and inspect its output, not substitute assistant
+subagents for Dev/Test/Validate. Live acceptance/UI work remains tracked
+separately rather than inferred from the controlled regressions.
 
 **Goal:** A host registers multiple Agentry workflow definitions, lists the
 available definitions/topology and selects one by identity for normal execution.

@@ -25,8 +25,12 @@ storage or provider choices.
 The subsequently approved first-workflow slice is implemented: Dev -> Test ->
 Validate through Agentry's builder and native MAF, declared rework edges,
 three development cycles by default and serializable attempt data for a new
-run later. Controlled engine tests pass; no host, catalog, active-run UI or
-live-provider acceptance is delivered by this slice.
+run later. The separately approved dogfooding setup now adds default coding
+role presets, a native Copilot-backed HTTP runtime and an Aspire AppHost.
+Each run uses one pinned branch/worktree, with execution explicitly opt-in.
+Controlled tests and actual host startup/auth checks pass; no live model run,
+catalog or active-agent UI acceptance is claimed. See the layer README for
+configuration, trigger instructions and the trusted-local/no-OS-sandbox limit.
 
 The repository layout is agreed: production projects under src, tests under
 tests, technical documentation under docs and Copilot instructions under

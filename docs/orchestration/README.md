@@ -62,13 +62,12 @@ The empty template class and passing-without-assertions test were removed.
 The library now includes the minimal handoff contract, code-first outcome
 edges, native MAF execution and the software-development workflow. Focused
 MSTest coverage uses controlled model responses through the real engine.
-The workflow catalog, active-run observation and live UI are not implemented.
+The workflow catalog, library-level active-step observation and live UI are not implemented.
 
-No old experiment, console sample, model-provider package, database, broker
-or UI project is restored or added. The approved authoring/reference-workflow
-slice does not approve run-inspection contracts. Select the runnable host
-and live UI integration separately; actual execution and visualization remain
-mandatory Sprint 1 acceptance.
+The initial foundation did not add a host or model provider. The separately
+approved coding-agent/runtime slice below adds those without restoring the
+old experiment. The reusable observation contracts and live UI remain open;
+actual live-agent execution and visualization are still Sprint 1 acceptance.
 
 After `dotnet restore .\Agentry.slnx`, the verified commands from the
 repository root are:
@@ -91,6 +90,161 @@ Foundation verification:
 
 These tests demonstrate native-engine integration with controlled chat
 responses, not live model quality, real development artifacts or UI acceptance.
+
+## Default coding agents and local runtime
+
+The approved dogfooding setup adds:
+
+```text
+src\Agentry.Orchestration\Agents\          provider-independent role presets
+src\Agentry.Runtime\                      authenticated HTTP trigger and worker
+src\Agentry.AppHost\                      Aspire host for the runtime
+tests\Agentry.Runtime.Tests\              controlled API and workspace regressions
+```
+
+`SoftwareDevelopmentAgents.Define(developerModel, testerModel, validatorModel)`
+returns immutable develop/test/validate definitions with explicit models and
+instructions. A caller can customize a definition with a record `with`
+expression. `Create(definition, chatClient, tools)` creates a MAF
+`ChatClientAgent`; the caller owns the supplied client and resulting agent.
+The presets do not prescribe a hidden tool pipeline.
+
+The runtime uses the native MAF `GitHubCopilotAgent` adapter and the existing
+`SoftwareDevelopmentWorkflow`. Each role defaults to the user-selected
+`fusion` alias; no concrete model or routing tier is forced. Models are
+configurable independently. GitHub authentication comes from the logged-in
+user running the host. A fresh, owned Copilot stdio runtime starts only for
+an admitted coding run, not at application startup. It does not attach to
+the assistant's current CLI session. The pinned SDK's permission-decision
+types are experimental; acknowledgement is scoped to the adapter and its
+permission tests.
+
+### Start safely
+
+From the repository root in PowerShell, create an access key without putting
+its value in source or command history:
+
+```powershell
+$apphost = '.\src\Agentry.AppHost\Agentry.AppHost.csproj'
+$key = [Convert]::ToHexString(
+    [System.Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
+${env:Parameters__agentry-api-key} = $key
+$env:Runtime__EnableExecution = 'false'
+aspire start --apphost $apphost --non-interactive
+aspire wait agentry-runtime --apphost $apphost --non-interactive
+aspire describe --apphost $apphost --format Json --non-interactive
+```
+
+Use the runtime's actual HTTPS URL from `describe`, not a guessed port.
+Keep `$key` private. If no parameter override is supplied, Aspire generates
+and persists a secret `agentry-api-key` parameter. Aspire 17 uses its
+environment-specific secret store, not the legacy .NET user-secrets path;
+CLI secret-management behavior depends on the CLI version.
+
+Starting this setup does not invoke a model. Execution defaults to disabled;
+an authenticated POST returns 503 until explicitly enabled. To authorize a
+real task later, first commit the runner setup and target changes, authenticate
+Copilot for the host account, review the workspace/tool boundary below, and
+restart with `Runtime__EnableExecution=true`. This implementation/validation
+did not perform a paid model call or self-modifying run.
+
+The AppHost forwards these optional `Runtime__*` settings: `EnableExecution`,
+`DeveloperModel`, `TesterModel`, `ValidatorModel`, `QueueCapacity`,
+`RetainedRuns`, `RunTimeoutSeconds` and `ToolTimeoutSeconds`. Set them before
+starting it. Repository/data paths are selected by the AppHost; direct runtime
+hosting must configure `Runtime:RepositoryPath`, `Runtime:DataPath` and an
+API key of at least 32 characters through host configuration.
+
+### Trigger and inspect an authorized run
+
+After explicitly enabling execution:
+
+```powershell
+$apiUrl = '<HTTPS runtime URL returned by aspire describe>'
+$headers = @{ 'X-Agentry-Key' = $key }
+$body = @{ task = '<small approved development task>' } | ConvertTo-Json
+$run = Invoke-RestMethod "$apiUrl/workflows/software-development/runs" `
+    -Method Post -Headers $headers -ContentType 'application/json' -Body $body
+Invoke-RestMethod "$apiUrl/runs/$($run.runId)" -Headers $headers
+```
+
+POST returns 202 and a run ID/location, not a finished task. GET reports
+Queued, Running, Completed, NeedsRework, Exhausted, Failed, Cancelled or
+TimedOut. Invalid input returns 400, invalid/missing keys 401, unknown runs
+404 and capacity exhaustion 429. `/health` is intentionally unauthenticated.
+The public failure code omits internal exception messages; diagnostic causes
+remain private in the bounded in-memory entry. Request/viewer disconnects do
+not own the background run's cancellation token.
+
+This first host has one active worker, four queued slots and 20 retained
+in-memory snapshots by default. It uses a 900-second run deadline,
+120-second per-command deadline, 100 workspace-tool calls per run and the
+workflow's existing three-cycle limit. Shutdown cancels pending work without
+starting it. Timeout/cancellation states follow the executor settling; they
+are not a universal proof that arbitrary external descendants or remote
+services stopped. There is no user cancellation endpoint or durable queue.
+
+### Workspace and evidence policy
+
+Each run requires a clean source checkout and creates one
+`agentry/<run-id>` branch/worktree at its pinned HEAD. All three role agents
+share that worktree; they do not switch branches or modify the runner's
+original source checkout through the supplied file tools. Keep the runner
+build outside the worktree it edits.
+
+Only explicit host tools are available. Repository configuration discovery,
+skills, plugins and SDK session persistence are disabled. Built-in shell/
+filesystem/network permission requests, unknown tools and requests requiring
+managed approval are rejected. Tool calls check the assigned branch. Files
+must remain inside the worktree; traversal, reparse points, Git metadata,
+build output and common secret paths are excluded. Reads are bounded to
+32 KiB and directory enumeration is bounded. Tester writes are confined to
+`tests`; the validator receives no write tool.
+
+The check tool accepts only fixed restore/build/test/format commands targeting
+`Agentry.slnx`; it accepts no shell text or extra arguments. Bounded real
+stdout/stderr, exit codes and private report references are returned to agents.
+`workspace_read_check_report` lets subsequent roles read the actual result
+behind a report reference from this run, rather than trusting another agent's
+summary. Agents still decide which checks and tools their task needs.
+
+The default private data root is `.agentry`, excluded from Git. Worktrees are
+under `worktrees\<run-id>`; reports and the returned `attempt.json` are under
+`runs\<run-id>`. Agent artifact references are not automatically fetched.
+Failed runs retain whatever workspace/reports were already created; a
+successful executor return is required to save its attempt. There is no
+automatic commit, push, merge, workspace deletion or disk-retention cleanup.
+The operator must inspect and prune these private artifacts/worktrees.
+Restarting the host loses its in-memory run inventory; saved attempts support
+a fresh retry, not automatic checkpoint recovery.
+
+**This is trusted-local development tooling, not an OS sandbox.** A .NET
+restore/build/test can execute repository code with the host account's
+permissions, read its files and access the network. A compromised repository
+or agent is not isolated by the tool allowlist. Do not expose this service
+publicly or use it for untrusted workloads. The runtime access key is removed
+from owned command/Copilot child-process environments, but this is not a
+substitute for a future sandbox and credential/network isolation policy.
+
+### Verified setup and remaining acceptance
+
+The complete solution builds with zero warnings/errors and passes formatting.
+There are 56 passing regressions: 29 library tests through controlled clients/
+native MAF and 27 runtime tests covering transport/auth, admission, lifecycle,
+permission decisions and actual Git workspace-tool boundaries.
+
+Aspire startup/readiness was verified with the installed CLI 13.6.5 and
+generated Aspire 17.0.0 packages. Against the actual HTTPS runtime:
+health returned 200, an unauthenticated trigger 401, an authenticated disabled
+trigger 503 and unknown-run lookup 404. The validation AppHost was stopped.
+No live model inference or dogfooding task was performed.
+
+The host provides run-level polling and safe run metadata logs/OTLP spans,
+not the reusable workflow catalog, active-step/invocation inventory, live
+event feed or agent graph. Aspire's resource graph is not workflow/agent
+visualization. Those Sprint 1 deliverables and real-agent acceptance remain
+open. The intended first dogfooding task is the separately approved small
+catalog slice, after the runner is committed/pinned and the task authorized.
 
 ## Responsibilities inside the library
 
