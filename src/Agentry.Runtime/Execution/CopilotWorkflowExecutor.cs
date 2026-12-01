@@ -18,17 +18,24 @@ public sealed class CopilotWorkflowExecutor(
     GitWorkspaceFactory workspaces,
     ProcessRunner commands,
     IOptions<RuntimeOptions> options,
-    ILogger<CopilotWorkflowExecutor> logger) : IWorkflowExecutor
+    ILogger<CopilotWorkflowExecutor> logger,
+    ILogger<WorkspaceTools> toolLogger) : IWorkflowExecutor
 {
+    private const string ConventionsPath = ".github/copilot-instructions.md";
+    private const int MaxConventionsBytes = 16384;
+
     public async Task<WorkflowExecution> ExecuteAsync(Guid runId, string task, CancellationToken cancellationToken)
     {
         var workspace = await workspaces.CreateAsync(runId, cancellationToken);
         logger.LogInformation("Prepared branch {Branch} for run {RunId}", workspace.Branch, runId);
-        using var tools = new WorkspaceTools(workspace, commands);
+        using var tools = new WorkspaceTools(workspace, commands, toolLogger);
         await using var client = new CopilotClient(CreateClientOptions(workspace));
         await client.StartAsync(cancellationToken);
+        var conventions = await ReadRepositoryConventionsAsync(workspace.Path, cancellationToken);
+        logger.LogInformation("Repository conventions {Status} for run {RunId}",
+            conventions is null ? "not found" : $"loaded from {ConventionsPath}", runId);
         var definitions = SoftwareDevelopmentAgents.Define(
-            options.Value.DeveloperModel, options.Value.TesterModel, options.Value.ValidatorModel);
+            options.Value.DeveloperModel, options.Value.TesterModel, options.Value.ValidatorModel, conventions);
         var agents = new List<GitHubCopilotAgent>();
         var bindings = new Dictionary<string, WorkflowAgent>(StringComparer.Ordinal);
 
@@ -40,7 +47,7 @@ public sealed class CopilotWorkflowExecutor(
                 var configuration = CreateSessionConfig(definition, roleTools, workspace.Path);
                 var agent = new GitHubCopilotAgent(client, configuration, name: definition.Name);
                 agents.Add(agent);
-                bindings.Add(definition.Name, new WorkflowAgent(agent, ReadBoundedResult));
+                bindings.Add(definition.Name, CreateBinding(definition.Name, agent, tools));
             }
 
             var workflow = SoftwareDevelopmentWorkflow.Create(bindings["develop"], bindings["test"], bindings["validate"]);
@@ -63,6 +70,61 @@ public sealed class CopilotWorkflowExecutor(
                 await agent.DisposeAsync();
             }
         }
+    }
+
+    // The developer needs reviewer feedback; the tester and validator get only references
+    // so they judge the code and evidence instead of the previous agent's claims.
+    private static WorkflowAgent CreateBinding(string role, GitHubCopilotAgent agent, WorkspaceTools tools)
+    {
+        return role switch
+        {
+            "develop" => new WorkflowAgent(agent, ReadBoundedResult, HandoffView.Full),
+            "test" => new WorkflowAgent(agent, ReadBoundedResult, HandoffView.ArtifactsOnly),
+            "validate" => new WorkflowAgent(
+                agent,
+                response => RequireReviewReport(ReadBoundedResult(response), tools.TakeReviewReports()),
+                HandoffView.ArtifactsOnly),
+            _ => throw new ArgumentException("Unknown coding role.", nameof(role)),
+        };
+    }
+
+    /// <summary>
+    /// Rejects an approval that is not backed by a review report written by the host tool
+    /// during the same validator invocation.
+    /// </summary>
+    public static StepResult RequireReviewReport(StepResult result, IReadOnlyList<string> writtenReports)
+    {
+        ArgumentNullException.ThrowIfNull(result);
+        ArgumentNullException.ThrowIfNull(writtenReports);
+
+        if (result.Outcome != StepOutcome.Completed ||
+            result.ArtifactLinks.Any(link => writtenReports.Contains(link, StringComparer.Ordinal)))
+        {
+            return result;
+        }
+
+        throw new InvalidOperationException(
+            $"The validator approved without referencing a review report written in this invocation " +
+            $"({writtenReports.Count} written, {result.ArtifactLinks.Count} artifact links returned).");
+    }
+
+    public static async Task<string?> ReadRepositoryConventionsAsync(
+        string workspacePath, CancellationToken cancellationToken)
+    {
+        var file = new FileInfo(Path.Combine(workspacePath, ConventionsPath));
+
+        if (!file.Exists)
+        {
+            return null;
+        }
+
+        if (file.Length > MaxConventionsBytes)
+        {
+            throw new InvalidOperationException(
+                $"{ConventionsPath} is {file.Length} bytes; the limit is {MaxConventionsBytes} bytes.");
+        }
+
+        return await File.ReadAllTextAsync(file.FullName, cancellationToken);
     }
 
     public static CopilotClientOptions CreateClientOptions(GitWorkspace workspace)

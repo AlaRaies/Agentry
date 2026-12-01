@@ -30,6 +30,35 @@ public sealed class CopilotWorkflowExecutorTests
     }
 
     [TestMethod]
+    public void RequireReviewReport_ShouldRejectApproval_WhenNoReportFromThisInvocationIsReferenced()
+    {
+        // Arrange
+        var result = new Agentry.Orchestration.StepResult(
+            "Approved.", Agentry.Orchestration.StepOutcome.Completed, ["old-review.md"]);
+
+        // Act
+        var exception = Assert.ThrowsExactly<InvalidOperationException>(() =>
+            CopilotWorkflowExecutor.RequireReviewReport(result, ["new-review.md"]));
+
+        // Assert
+        StringAssert.Contains(exception.Message, "without referencing a review report");
+    }
+
+    [TestMethod]
+    public void RequireReviewReport_ShouldAcceptApproval_WhenTheWrittenReportIsReferenced()
+    {
+        // Arrange
+        var result = new Agentry.Orchestration.StepResult(
+            "Approved.", Agentry.Orchestration.StepOutcome.Completed, ["test-report.txt", "new-review.md"]);
+
+        // Act
+        var accepted = CopilotWorkflowExecutor.RequireReviewReport(result, ["new-review.md"]);
+
+        // Assert
+        Assert.AreSame(result, accepted);
+    }
+
+    [TestMethod]
     public void ReadBoundedResult_ShouldPreserveParseFailure_WhenFinalMessageIsNotJson()
     {
         // Arrange

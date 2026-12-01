@@ -1,5 +1,6 @@
 using Agentry.Runtime.Configuration;
 using Agentry.Runtime.Workspaces;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
 namespace Agentry.Runtime.Tests;
@@ -12,7 +13,7 @@ public sealed class WorkspaceToolsTests
     {
         // Arrange
         using var fixture = await WorkspaceFixture.CreateAsync();
-        using var tools = new WorkspaceTools(fixture.Workspace, fixture.Commands);
+        using var tools = new WorkspaceTools(fixture.Workspace, fixture.Commands, NullLogger<WorkspaceTools>.Instance);
 
         // Act
         await tools.WriteFileAsync("test", @"tests\regression.cs", "Controlled test content.");
@@ -30,7 +31,7 @@ public sealed class WorkspaceToolsTests
     {
         // Arrange
         using var fixture = await WorkspaceFixture.CreateAsync();
-        using var tools = new WorkspaceTools(fixture.Workspace, fixture.Commands);
+        using var tools = new WorkspaceTools(fixture.Workspace, fixture.Commands, NullLogger<WorkspaceTools>.Instance);
 
         // Act
         await Assert.ThrowsExactlyAsync<UnauthorizedAccessException>(() =>
@@ -45,7 +46,7 @@ public sealed class WorkspaceToolsTests
     {
         // Arrange
         using var fixture = await WorkspaceFixture.CreateAsync();
-        using var tools = new WorkspaceTools(fixture.Workspace, fixture.Commands);
+        using var tools = new WorkspaceTools(fixture.Workspace, fixture.Commands, NullLogger<WorkspaceTools>.Instance);
         await File.WriteAllTextAsync(Path.Combine(fixture.Workspace.Path, "source.cs"), "Controlled source.");
         var changed = await fixture.Commands.RunAsync("git",
             ["symbolic-ref", "HEAD", "refs/heads/another-branch"], fixture.Workspace.Path, CancellationToken.None);
@@ -64,7 +65,7 @@ public sealed class WorkspaceToolsTests
     {
         // Arrange
         using var fixture = await WorkspaceFixture.CreateAsync();
-        using var tools = new WorkspaceTools(fixture.Workspace, fixture.Commands);
+        using var tools = new WorkspaceTools(fixture.Workspace, fixture.Commands, NullLogger<WorkspaceTools>.Instance);
         var result = await tools.RunCheckAsync("build");
         var json = System.Text.Json.JsonSerializer.SerializeToElement(result);
         var reference = json.GetProperty("ArtifactLink").GetString()
@@ -102,7 +103,7 @@ public sealed class WorkspaceToolsTests
                 public void Check_ShouldFail_WhenRun() => Microsoft.VisualStudio.TestTools.UnitTesting.Assert.Fail();
             }
             """);
-        using var tools = new WorkspaceTools(fixture.Workspace, fixture.Commands);
+        using var tools = new WorkspaceTools(fixture.Workspace, fixture.Commands, NullLogger<WorkspaceTools>.Instance);
 
         // Act
         var result = await tools.RunCheckAsync("test");
@@ -117,7 +118,7 @@ public sealed class WorkspaceToolsTests
     {
         // Arrange
         using var fixture = await WorkspaceFixture.CreateAsync();
-        using var tools = new WorkspaceTools(fixture.Workspace, fixture.Commands);
+        using var tools = new WorkspaceTools(fixture.Workspace, fixture.Commands, NullLogger<WorkspaceTools>.Instance);
 
         // Act
         await Assert.ThrowsExactlyAsync<ArgumentException>(() => tools.RunCheckAsync("build; git checkout main"));
@@ -126,6 +127,44 @@ public sealed class WorkspaceToolsTests
         var branch = await fixture.Commands.RunAsync("git", ["branch", "--show-current"],
             fixture.Workspace.Path, CancellationToken.None);
         Assert.AreEqual("main", branch.Output.Trim());
+    }
+
+    [TestMethod]
+    public async Task WriteReviewReportAsync_ShouldSaveTheReportWithAHostHeader_WhenTheValidatorWritesIt()
+    {
+        // Arrange
+        using var fixture = await WorkspaceFixture.CreateAsync();
+        using var tools = new WorkspaceTools(fixture.Workspace, fixture.Commands, NullLogger<WorkspaceTools>.Instance);
+
+        // Act
+        var reference = await tools.WriteReviewReportAsync("Verdict: approved.");
+        var firstTake = tools.TakeReviewReports();
+        var secondTake = tools.TakeReviewReports();
+
+        // Assert
+        var report = await File.ReadAllTextAsync(Path.Combine(fixture.Workspace.EvidencePath, reference));
+        StringAssert.StartsWith(report, "<!-- Host-generated header");
+        StringAssert.Contains(report, "Base commit: HEAD");
+        StringAssert.EndsWith(report, "Verdict: approved.");
+        CollectionAssert.AreEqual(new[] { reference }, firstTake.ToArray());
+        Assert.AreEqual(0, secondTake.Count);
+    }
+
+    [TestMethod]
+    public async Task ForRole_ShouldGiveOnlyTheValidatorTheReviewReportTool_WhenToolsAreAssigned()
+    {
+        // Arrange
+        using var fixture = await WorkspaceFixture.CreateAsync();
+        using var tools = new WorkspaceTools(fixture.Workspace, fixture.Commands, NullLogger<WorkspaceTools>.Instance);
+
+        // Act
+        var validatorTools = tools.ForRole("validate").Select(tool => tool.Name).ToArray();
+        var developerTools = tools.ForRole("develop").Select(tool => tool.Name).ToArray();
+
+        // Assert
+        CollectionAssert.Contains(validatorTools, "workspace_write_review_report");
+        CollectionAssert.DoesNotContain(validatorTools, "workspace_write_file");
+        CollectionAssert.DoesNotContain(developerTools, "workspace_write_review_report");
     }
 
     private sealed class WorkspaceFixture(string root, GitWorkspace workspace, ProcessRunner commands) : IDisposable

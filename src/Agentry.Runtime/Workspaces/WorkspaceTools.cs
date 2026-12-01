@@ -1,14 +1,18 @@
 using System.ComponentModel;
+using System.Diagnostics;
 using System.Text;
 using Microsoft.Extensions.AI;
 
 namespace Agentry.Runtime.Workspaces;
 
-public sealed class WorkspaceTools(GitWorkspace workspace, ProcessRunner commands) : IDisposable
+public sealed class WorkspaceTools(GitWorkspace workspace, ProcessRunner commands, ILogger<WorkspaceTools> logger)
+    : IDisposable
 {
+    private const int MaxReviewReportLength = 32768;
     private int _calls;
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly Dictionary<string, CommandResult> _reports = new(StringComparer.Ordinal);
+    private readonly List<string> _pendingReviewReports = [];
 
     public IReadOnlyList<AIFunction> ForRole(string role)
     {
@@ -26,7 +30,11 @@ public sealed class WorkspaceTools(GitWorkspace workspace, ProcessRunner command
             AIFunctionFactory.Create(ReadCheckReportAsync, "workspace_read_check_report"),
         };
 
-        if (role != "validate")
+        if (role == "validate")
+        {
+            tools.Add(AIFunctionFactory.Create(WriteReviewReportAsync, "workspace_write_review_report"));
+        }
+        else
         {
             tools.Add(AIFunctionFactory.Create(
                 (string path, string content, CancellationToken cancellationToken) =>
@@ -35,7 +43,68 @@ public sealed class WorkspaceTools(GitWorkspace workspace, ProcessRunner command
                 "Write a UTF-8 file in the assigned worktree; tester writes are restricted to tests."));
         }
 
-        return tools.AsReadOnly();
+        return tools.Select(tool => (AIFunction)new LoggedTool(tool, role, logger)).ToList().AsReadOnly();
+    }
+
+    [Description("Save your review report as markdown in the run evidence. The host prefixes the base commit " +
+        "and the actual changed-file summary. Returns the report reference to include in artifactLinks.")]
+    public async Task<string> WriteReviewReportAsync(string markdown, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(markdown);
+
+        if (markdown.Length > MaxReviewReportLength)
+        {
+            throw new ArgumentException(
+                $"Shorten the review report to at most {MaxReviewReportLength} characters.", nameof(markdown));
+        }
+
+        await EnterAsync(cancellationToken);
+
+        try
+        {
+            var changes = await commands.RunAsync(
+                "git", ["--no-pager", "diff", "--stat", workspace.BaseCommit], workspace.Path, cancellationToken);
+            var status = await commands.RunAsync("git", ["status", "--short"], workspace.Path, cancellationToken);
+            var header = $"""
+                <!-- Host-generated header: not written by the reviewing agent. -->
+                Base commit: {workspace.BaseCommit}
+                Branch: {workspace.Branch}
+                Tracked changes (git diff --stat, exit code {changes.ExitCode}):
+                {changes.Output}{changes.Error}
+                Working tree status (git status --short, exit code {status.ExitCode}):
+                {status.Output}{status.Error}
+                ---
+
+                """;
+            var report = $"{Guid.NewGuid():N}-review.md";
+            await File.WriteAllTextAsync(
+                Path.Combine(workspace.EvidencePath, report), header + markdown, cancellationToken);
+
+            lock (_pendingReviewReports)
+            {
+                _pendingReviewReports.Add(report);
+            }
+
+            return report;
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    /// <summary>
+    /// Returns the review reports written since the previous call, so each validator
+    /// result is checked against reports from its own invocation only.
+    /// </summary>
+    public IReadOnlyList<string> TakeReviewReports()
+    {
+        lock (_pendingReviewReports)
+        {
+            var reports = _pendingReviewReports.ToArray();
+            _pendingReviewReports.Clear();
+            return reports;
+        }
     }
 
     [Description("List at most 300 non-secret files in a relative workspace directory, excluding build output and links.")]
@@ -191,6 +260,8 @@ public sealed class WorkspaceTools(GitWorkspace workspace, ProcessRunner command
                 Path.Combine(workspace.EvidencePath, report),
                 $"ExitCode: {result.ExitCode}\n{result.Output}\n{result.Error}", cancellationToken);
             _reports.Add(report, result);
+            logger.LogInformation(
+                "Workspace check {Check} exited with {ExitCode}; report {Report}", check, result.ExitCode, report);
             return new { result.ExitCode, result.Output, result.Error, ArtifactLink = report };
         }
         finally
@@ -249,5 +320,30 @@ public sealed class WorkspaceTools(GitWorkspace workspace, ProcessRunner command
     public void Dispose()
     {
         _gate.Dispose();
+    }
+
+    // Records which role called which tool, how long it took and whether it failed.
+    // Arguments and results are never logged because they contain repository content.
+    private sealed class LoggedTool(AIFunction inner, string role, ILogger logger) : DelegatingAIFunction(inner)
+    {
+        protected override async ValueTask<object?> InvokeCoreAsync(
+            AIFunctionArguments arguments, CancellationToken cancellationToken)
+        {
+            var started = Stopwatch.GetTimestamp();
+
+            try
+            {
+                var result = await base.InvokeCoreAsync(arguments, cancellationToken);
+                logger.LogInformation("Role {Role} called {Tool} in {DurationMs} ms",
+                    role, Name, Stopwatch.GetElapsedTime(started).TotalMilliseconds);
+                return result;
+            }
+            catch (Exception exception)
+            {
+                logger.LogWarning(exception, "Role {Role} call to {Tool} failed after {DurationMs} ms",
+                    role, Name, Stopwatch.GetElapsedTime(started).TotalMilliseconds);
+                throw;
+            }
+        }
     }
 }

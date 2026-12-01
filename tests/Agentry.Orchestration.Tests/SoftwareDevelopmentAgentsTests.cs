@@ -33,6 +33,20 @@ public sealed class SoftwareDevelopmentAgentsTests
             observed.Select(item => item.Model).ToArray());
         StringAssert.Contains(observed[0].Instructions, "You are the developer");
         StringAssert.Contains(observed[1].Instructions, "independent tester");
-        StringAssert.Contains(observed[2].Instructions, "Do not edit source or test files");
+        StringAssert.Contains(observed[2].Instructions, "You cannot edit files");
+    }
+
+    [TestMethod]
+    public void Define_ShouldGiveEveryRoleTheRepositoryConventions_WhenConventionsAreSupplied()
+    {
+        // Arrange
+        const string conventions = "Name tests <SUT>_Should<Expected>_When<Condition>.";
+
+        // Act
+        var definitions = SoftwareDevelopmentAgents.Define("dev-model", "test-model", "review-model", conventions);
+
+        // Assert
+        Assert.AreEqual(3, definitions.Count);
+        Assert.IsTrue(definitions.All(definition => definition.Instructions.Contains(conventions, StringComparison.Ordinal)));
     }
 }

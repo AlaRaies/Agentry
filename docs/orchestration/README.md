@@ -198,14 +198,16 @@ share that worktree; they do not switch branches or modify the runner's
 original source checkout through the supplied file tools. Keep the runner
 build outside the worktree it edits.
 
-Only explicit host tools are available. Repository configuration discovery,
-skills, plugins and SDK session persistence are disabled. Built-in shell/
+Only explicit host tools are available. SDK repository configuration discovery,
+skills, plugins and SDK session persistence are disabled; the runtime instead
+supplies the worktree's `.github/copilot-instructions.md` as role instructions. Built-in shell/
 filesystem/network permission requests, unknown tools and requests requiring
 managed approval are rejected. Tool calls check the assigned branch. Files
 must remain inside the worktree; traversal, reparse points, Git metadata,
 build output and common secret paths are excluded. Reads are bounded to
 32 KiB and directory enumeration is bounded. Tester writes are confined to
-`tests`; the validator receives no write tool.
+`tests`; the validator receives no write tool, only a review report tool that
+writes to the run evidence directory.
 
 The check tool accepts only fixed restore/build/test/format commands targeting
 `Agentry.slnx`; it accepts no shell text or extra arguments. Bounded real
@@ -319,6 +321,35 @@ settings and exporting their logs as `agentry-runtime`; `ProcessRunner` now
 removes `OTEL_*` variables from child processes. The catalog changes remain
 uncommitted in the run worktree pending review; live UI visibility is still
 pending.
+
+Reviewing `62a9d202` showed the code was correct but not mergeable (the
+exception named the wrong parameter, and the test asserted the same wrong
+name; public API documentation was missing) and that the run left no
+reviewable artifact. Causes and changes:
+
+- Role instructions were generic. Each role now has explicit exit criteria:
+  the developer maps requirements to code and tests and runs restore, build,
+  test and format after its last edit; the tester derives tests from the task
+  independently and confirms the test report executed them; the validator must
+  read the diff and changed files, map every requirement to evidence and list
+  severity-rated findings.
+- Repository conventions were never loaded because configuration discovery is
+  disabled. The runtime now reads `.github/copilot-instructions.md` (at most
+  16 KiB) from the run worktree and appends it to every role's instructions.
+- The tester and validator received the predecessor's "Completed" claims. They
+  now use `HandoffView.ArtifactsOnly`; the developer keeps the full view so it
+  receives rework feedback.
+- The validator now writes its review through `workspace_write_review_report`,
+  which saves `<id>-review.md` in the run evidence with a host-generated header
+  (base commit, `git diff --stat`, working tree status). A validator approval
+  that does not reference a report written during the same invocation fails
+  the run as invalid agent output.
+- Workspace tool calls are logged with role, tool, duration and failure, and
+  checks with their exit code and report reference; arguments and contents are
+  never logged.
+
+All three roles still use the same configured model; model selection is
+deferred.
 
 The host provides run-level polling and safe run metadata logs/OTLP spans,
 not the reusable workflow catalog, active-step/invocation inventory, live
@@ -550,9 +581,14 @@ agent. When saving extended results, the host must configure matching,
 allowlisted JSON polymorphism on serialization and deserialization; default
 System.Text.Json persistence carries the common StepResult fields only.
 
-Agentry passes no stored session to RunAsync and leaves default session
-handling to MAF/the configured backend. It never restores an old agent
-session during a retry. Share one WorkflowAgent binding wherever the same
+Agentry creates a fresh session with `CreateSessionAsync` for every step
+invocation and passes it to RunAsync, so no step inherits another step's
+conversation. It never restores an old agent session during a retry.
+`HandoffView.ArtifactsOnly` withholds the predecessor's message, outcome and
+comment and passes only artifact references; use it for independent checking
+steps so they judge evidence rather than claims. The default `Full` view
+passes the whole predecessor result, which a reworking step needs for
+feedback. Share one WorkflowAgent binding wherever the same
 agent is reused: its calls are serialized rather than assuming thread safety.
 Different bindings may execute concurrently; do not wrap the same unsafe
 agent in multiple independent bindings. Dispose bindings only after their

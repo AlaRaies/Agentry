@@ -88,6 +88,36 @@ public sealed class WorkflowAgentTests
     }
 
     [TestMethod]
+    public async Task ExecuteAsync_ShouldHidePredecessorClaims_WhenTheStepUsesAnArtifactsOnlyHandoff()
+    {
+        // Arrange
+        string? testerPrompt = null;
+        using var developerClient = new ControlledChatClient((_, _, _) =>
+            Task.FromResult(new ChatResponse(new ChatMessage(ChatRole.Assistant,
+                """{"message":"All tests pass.","outcome":"Completed","artifactLinks":["build-report.txt"]}"""))));
+        using var testerClient = new ControlledChatClient((messages, _, _) =>
+        {
+            testerPrompt = messages.Last(message => message.Role == ChatRole.User).Text;
+            return Task.FromResult(new ChatResponse(new ChatMessage(ChatRole.Assistant,
+                """{"message":"Checked.","outcome":"Completed","artifactLinks":[]}""")));
+        });
+        using var developer = new WorkflowAgent(new ChatClientAgent(developerClient));
+        using var tester = new WorkflowAgent(new ChatClientAgent(testerClient), handoff: HandoffView.ArtifactsOnly);
+        var workflow = SoftwareDevelopmentWorkflow.Create(developer, tester, tester);
+
+        // Act
+        var attempt = await workflow.ExecuteAsync(new WorkflowInput("Run the task."));
+
+        // Assert
+        Assert.AreEqual(WorkflowAttemptStatus.Completed, attempt.Status);
+        Assert.IsNotNull(testerPrompt);
+        Assert.IsFalse(testerPrompt.Contains("All tests pass.", StringComparison.Ordinal));
+        using var document = JsonDocument.Parse(testerPrompt[testerPrompt.IndexOf('{')..]);
+        Assert.AreEqual(JsonValueKind.Null, document.RootElement.GetProperty("previousResult").ValueKind);
+        Assert.AreEqual("build-report.txt", document.RootElement.GetProperty("artifactLinks")[0].GetString());
+    }
+
+    [TestMethod]
     public void Dispose_ShouldLeaveTheClientUsable_WhenTheBindingBorrowsIt()
     {
         // Arrange
