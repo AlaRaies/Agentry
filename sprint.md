@@ -5,7 +5,7 @@
 Track the goals, items, expected outputs and progress of the orchestration
 layer. The broader architecture stays in [plan.md](plan.md); agreed layer
 responsibilities and open decisions are in
-[Agentry.Orchestration/README.md](Agentry.Orchestration/README.md).
+[docs/orchestration/README.md](docs/orchestration/README.md).
 
 Refined on 2026-12-01 following the code-first API, dual agent-binding,
 workflow-catalog and live execution-tracking discussion.
@@ -80,7 +80,9 @@ Included:
 
 The library is not a console executable. A separate runnable host is a
 consumer; its shape and UI integration are still decisions, not preselected
-projects. Do not silently rename/promote the old experiment as the library.
+projects. Use src for production projects, tests for test projects, docs for
+technical documentation and .github for Copilot instructions. The user
+removed the old experiment; do not restore it as the library.
 
 The reference workflow is not allowed to pass a native MAF graph factory
 through an apparent Agentry wrapper. It must exercise the public authoring,
@@ -106,15 +108,15 @@ require all providers to expose their internal tools/tokens.
 - Focused regression tests, real-engine integration and explicitly opt-in
   real-service acceptance with truthful evidence.
 - Updated layer usage/limitations documentation and
-  [AGENTS.md](AGENTS.md) contributor rules.
+  [Copilot instructions](.github/copilot-instructions.md) coding/security rules.
 
 ### Work items
 
 | ID | Item | Expected result | Status | Prerequisites / evidence |
 | --- | --- | --- | --- | --- |
 | S1-01 | Record the agreed layer responsibilities | Code-first abstraction, dual agent bindings, catalog, tracking and deferred authoring are distinguished from implementation choices | Done | Refined layer README and project plan; exact APIs/host remain open |
-| S1-02 | Record contributor rules | Clean code, focused functions, low complexity, SOLID without overengineering and honest acceptance rules are explicit | Done | AGENTS.md; applies to new and meaningfully changed code |
-| S1-03 | Agree the implementation contracts and setup | Public authoring/execution/query/event contracts, physical structure, compatible dependencies, agent ownership, host/UI and experiment disposition are approved | Pending | Review required; includes initial limits, retention and snapshot/feed consistency; no storage or provider assumed |
+| S1-02 | Record contributor rules | SOLID, Clean C#, security, justified patterns, standard repository layout, SUT test naming and AAA are explicit | Done | .github/copilot-instructions.md is the sole coding-rule source, with .editorconfig and .gitattributes; compiler/analyzer enforcement is unverified until projects exist |
+| S1-03 | Agree the implementation contracts and setup | Public authoring/execution/query/event contracts, concrete projects, compatible dependencies, agent ownership and host/UI are approved | Pending | Root layout and removal of the experiment are settled; remaining decisions include initial limits, retention and snapshot/feed consistency; no storage or provider assumed |
 | S1-04 | Implement code-first workflow authoring | Agentry constructs the needed native MAF graph internally; handoffs and conditional rework are expressible without caller MAF graph wiring | Pending | Requires S1-03 |
 | S1-05 | Implement both agent-binding modes | Supplied agents and IChatClient-configured agents participate in steps with explicit client/session ownership and cancellation | Pending | Requires S1-04; validate unsupported/conflicting configuration before dispatch |
 | S1-06 | Implement the workflow catalog | Multiple definitions can be registered, listed and selected; registration has no execution side effects | Pending | Requires S1-03; agree identities, input metadata and duplicate behavior |
@@ -164,9 +166,10 @@ require all providers to expose their internal tools/tokens.
 
 ### Outcome
 
-Open. The existing experiment's 19 historical controlled tests are useful
-engine evidence, not acceptance of these deliverables. No code has been
-deleted, promoted or restructured by this refinement.
+Open. The removed experiment's 19 historical controlled tests are engine
+evidence, not acceptance of these deliverables. They are not runnable in the
+current tree. Documentation now follows the standard docs layout; no
+replacement implementation projects have been created.
 
 ## Sprint 2 - Concurrent execution and observation hardening
 

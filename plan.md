@@ -6,7 +6,7 @@ Overview of the broader architecture. This document names the layers,
 responsibilities and longer-term questions. Options remain **candidates**
 unless explicitly agreed. The refined orchestration direction and remaining
 implementation decisions are in
-[Agentry.Orchestration/README.md](Agentry.Orchestration/README.md).
+[docs/orchestration/README.md](docs/orchestration/README.md).
 
 The current focus is **Agentry.Orchestration**, one reusable library for
 workflow authoring, agent configuration, a workflow catalog and live
@@ -19,6 +19,12 @@ live workflow/agent visualization as acceptance requirements. The proposed
 sequence and progress are in [sprint.md](sprint.md); the rewritten backlog
 requires review before implementation proceeds. This planning update does
 not select package versions, a host/UI, storage or a provider.
+
+The repository layout is agreed: production projects under src, tests under
+tests, technical documentation under docs and Copilot instructions under
+.github. [Copilot instructions](.github/copilot-instructions.md) define
+SOLID, Clean C#, security and test conventions.
+Concrete projects and dependencies still require approval.
 
 Input connectors remain deferred. The sections below describe the broader
 architecture, not permission to implement all layers.

@@ -5,16 +5,16 @@
 This is the plan for Agentry's reusable orchestration library, refined from
 the agreed discussion on 2026-12-01. It describes the direction, not delivered
 behavior. Sprint 1 remains open; implementation and validation are tracked in
-[sprint.md](../sprint.md).
+[sprint.md](../../sprint.md).
 
 The library brings together workflow authoring, agent configuration,
 registration, execution integration and live execution tracking. Start with
 manually authored workflows using Agentry's public code API. YAML authoring
 belongs in this same library later, after the code-first path is validated.
 
-The existing console experiment is not the library. It is historical engine
-evidence only; see [Existing implementation and evidence](#existing-implementation-and-evidence).
-No experimental source files are restructured by this planning update.
+The earlier console experiment was removed by the user. It is historical
+engine evidence only; see [Historical experiment evidence](#historical-experiment-evidence).
+Do not restore it as the library implementation.
 
 ## Agreed direction
 
@@ -32,8 +32,12 @@ No experimental source files are restructured by this planning update.
 | Hosting | A separate runtime host configures and runs the library; this is not necessarily a separate deployed service |
 
 These are responsibility decisions, not approval of the illustrative method
-names, package versions, physical project layout, host, UI, database or broker.
+names, package versions, concrete project inventory, host, UI, database or broker.
 Those choices must be settled before the affected implementation begins.
+The repository root layout is agreed: production projects under src, test
+projects under tests, documentation under docs and Copilot instructions under
+.github. See [Copilot instructions](../../.github/copilot-instructions.md)
+for coding, security and test conventions.
 
 ## Responsibilities inside the library
 
@@ -289,8 +293,9 @@ large-scale capacity. Later load acceptance must name and measure a workload.
 Settle these at the relevant sprint boundary, without reopening agreed
 responsibilities or treating historical package choices as approval:
 
-- Physical library/test/host layout, target framework, compatible package
-  versions and disposition of the old experiment.
+- Concrete library/test/host projects within the agreed root layout, target
+  framework and compatible package versions. The old experiment was removed;
+  its deletion is not an outstanding decision.
 - Minimal public authoring API, typed handoffs, definition identity and
   duplicate registration behavior.
 - Agent factories, client/session ownership, permissions and explicit live
@@ -304,18 +309,15 @@ responsibilities or treating historical package choices as approval:
 SQLite, a broker, a particular transport, fresh sessions for every call and
 a fixed Copilot-only runtime are not approved requirements.
 
-## Existing implementation and evidence
+## Historical experiment evidence
 
 The previous plan and completion claim are superseded by this document and
-the refined sprint backlog. Commit `43b408e` retains the earlier experiment;
-this update neither removes nor promotes its code.
+the refined sprint backlog. The user removed the experiment from the working
+tree. Commit `43b408e` retains historical evidence; it is not implementation
+authority and its source must not be restored without approval.
 
-The existing
-[solution](Agentry.Orchestration.Spike.slnx),
-[console harness](Spike/Program.cs),
-[controlled workflow](Spike/DevTestValidateWorkflow.cs) and
-[tests](Spike.Tests/DevTestValidateWorkflowTests.cs) demonstrate engine
-behavior, not the public library described above.
+The removed solution, console harness, controlled workflow and tests
+demonstrated engine behavior, not the public library described above.
 
 Historical verification on 2026-12-01: 19 controlled tests passed against
 MAF Workflows 1.28.0 targeting .NET 10; warnings-as-errors build and formatting
@@ -334,18 +336,14 @@ were needed, and checkpoints were taken at superstep boundaries. The test
 does not prove durable scheduling, recovery of an interrupted model/tool
 call or exactly-once external actions.
 
-Historical reproduction from the repository root:
-
-```powershell
-dotnet test .\Agentry.Orchestration\Agentry.Orchestration.Spike.slnx -warnaserror
-dotnet format .\Agentry.Orchestration\Agentry.Orchestration.Spike.slnx --verify-no-changes --no-restore
-```
+The former test/format commands no longer apply to the current working tree.
+No replacement project or runnable implementation command is defined yet.
 
 ## References
 
-- [Project plan](../plan.md)
-- [Sprint backlog and acceptance](../sprint.md)
-- [Contributor and code-quality rules](../AGENTS.md)
+- [Project plan](../../plan.md)
+- [Sprint backlog and acceptance](../../sprint.md)
+- [Coding and security rules](../../.github/copilot-instructions.md)
 - [MAF workflow execution](https://learn.microsoft.com/en-us/agent-framework/concepts/workflows/builder-and-execution)
 - [MAF workflow events](https://learn.microsoft.com/en-us/agent-framework/concepts/workflows/events)
 - [MAF model providers and IChatClient](https://learn.microsoft.com/en-us/agent-framework/integrations/by-component/model-providers/)
