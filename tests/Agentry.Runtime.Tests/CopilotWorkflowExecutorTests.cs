@@ -12,6 +12,39 @@ namespace Agentry.Runtime.Tests;
 public sealed class CopilotWorkflowExecutorTests
 {
     [TestMethod]
+    public void ReadBoundedResult_ShouldParseFinalMessage_WhenAgentNarratesBeforeAnswering()
+    {
+        // Arrange
+        var response = new Microsoft.Agents.AI.AgentResponse(
+        [
+            new ChatMessage(ChatRole.Assistant, "I'll inspect the workspace first."),
+            new ChatMessage(ChatRole.Assistant, """{"message":"Catalog added.","outcome":"Completed","artifactLinks":[]}"""),
+        ]);
+
+        // Act
+        var result = CopilotWorkflowExecutor.ReadBoundedResult(response);
+
+        // Assert
+        Assert.AreEqual("Catalog added.", result.Message);
+        Assert.AreEqual(Agentry.Orchestration.StepOutcome.Completed, result.Outcome);
+    }
+
+    [TestMethod]
+    public void ReadBoundedResult_ShouldPreserveParseFailure_WhenFinalMessageIsNotJson()
+    {
+        // Arrange
+        var response = new Microsoft.Agents.AI.AgentResponse(
+            [new ChatMessage(ChatRole.Assistant, "I finished the work.")]);
+
+        // Act
+        var exception = Assert.ThrowsExactly<InvalidOperationException>(
+            () => CopilotWorkflowExecutor.ReadBoundedResult(response));
+
+        // Assert
+        Assert.IsInstanceOfType<System.Text.Json.JsonException>(exception.InnerException);
+        StringAssert.Contains(exception.Message, "1 messages");
+    }
+    [TestMethod]
     [DoNotParallelize]
     public void CreateClientOptions_ShouldUseBundledRuntimeAndOmitTelemetry_WhenHostEnvironmentHasOverrides()
     {

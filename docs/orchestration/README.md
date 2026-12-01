@@ -282,6 +282,24 @@ The actual Agentry client now reports authenticated on this host in a
 startup-only check, without a model request. Inherited content-capturing SDK
 telemetry is filtered. This is not a successful coding workflow.
 
+Run `dc96b26d` (direct host, nested disposable clone) reached real agent
+execution: the developer created catalog and test files, and checks ran. Builds
+inside its worktree failed with `MSB3030` because the nested path exceeded
+Windows `MAX_PATH` (260 characters); the same files built and passed 64 tests
+through a short junction. The workflow failure itself was undiagnosable because
+`RunCoordinator` logged only the exception type name. That was a defect in our
+code: failures are now logged with the exception object and recorded on the
+`workflow.run` span, timeouts/cancellation are logged, and workflow failures
+name the failing step while preserving the inner exception.
+
+Run `2d1e912f`, the first run through the Aspire AppHost, then exposed the real
+cause in Aspire structured logs: the `develop` step result failed JSON parsing
+at `'I'`. `AgentResponse.Text` concatenates every message, including progress
+narration that tool-using agents send before their final JSON. Result mapping
+now parses only the final text message and reports message counts/lengths,
+not agent content, when it is invalid. Successful live execution is still
+pending.
+
 The host provides run-level polling and safe run metadata logs/OTLP spans,
 not the reusable workflow catalog, active-step/invocation inventory, live
 event feed or agent graph. Aspire's resource graph is not workflow/agent

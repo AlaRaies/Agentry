@@ -103,9 +103,15 @@ public sealed class WorkflowAgent : IDisposable
         }, ResultJsonOptions);
     }
 
+    // AgentResponse.Text concatenates every message, including progress narration that
+    // tool-using agents emit before answering, so only the final text message is parsed.
     private static StepResult ReadResult(AgentResponse response)
     {
-        return JsonSerializer.Deserialize<StepResult>(response.Text, ResultJsonOptions)
+        var finalText = response.Messages.LastOrDefault(message => !string.IsNullOrWhiteSpace(message.Text))?.Text
+            ?? throw new InvalidOperationException(
+                $"The agent returned no text message ({response.Messages.Count} messages).");
+
+        return JsonSerializer.Deserialize<StepResult>(finalText, ResultJsonOptions)
             ?? throw new InvalidOperationException("The agent returned no structured step result.");
     }
 }

@@ -132,14 +132,31 @@ public sealed class CopilotWorkflowExecutor(
         };
     }
 
-    private static StepResult ReadBoundedResult(Microsoft.Agents.AI.AgentResponse response)
+    // Tool-using agents emit progress messages before their answer, and AgentResponse.Text
+    // concatenates all of them, so only the final text message carries the step result.
+    public static StepResult ReadBoundedResult(Microsoft.Agents.AI.AgentResponse response)
     {
-        if (response.Text.Length > 65536)
+        var finalText = response.Messages.LastOrDefault(message => !string.IsNullOrWhiteSpace(message.Text))?.Text
+            ?? throw new InvalidOperationException(
+                $"The agent returned no text message ({response.Messages.Count} messages).");
+
+        if (finalText.Length > 65536)
         {
-            throw new InvalidOperationException("The step result exceeded its size limit.");
+            throw new InvalidOperationException(
+                $"The step result exceeded its size limit ({finalText.Length} characters).");
         }
 
-        return JsonSerializer.Deserialize<StepResult>(response.Text, StepResultJson.Options)
-            ?? throw new InvalidOperationException("The agent returned no structured result.");
+        try
+        {
+            return JsonSerializer.Deserialize<StepResult>(finalText, StepResultJson.Options)
+                ?? throw new InvalidOperationException("The agent returned a null step result.");
+        }
+        catch (JsonException exception)
+        {
+            throw new InvalidOperationException(
+                $"The agent's final message is not a JSON step result " +
+                $"({response.Messages.Count} messages, final message {finalText.Length} characters).",
+                exception);
+        }
     }
 }

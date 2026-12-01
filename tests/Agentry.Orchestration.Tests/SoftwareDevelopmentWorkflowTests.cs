@@ -177,6 +177,25 @@ public sealed class SoftwareDevelopmentWorkflowTests
     }
 
     [TestMethod]
+    public async Task ExecuteAsync_ShouldReadTheFinalMessage_WhenAnAgentNarratesBeforeAnswering()
+    {
+        // Arrange
+        using var client = new ControlledChatClient((_, _, _) => Task.FromResult(new ChatResponse(
+        [
+            new ChatMessage(ChatRole.Assistant, "I'll check the workspace first."),
+            new ChatMessage(ChatRole.Assistant, """{"message":"Done.","outcome":"Completed","artifactLinks":[]}"""),
+        ])));
+        using var agent = new WorkflowAgent(client, "Perform the assigned step.");
+        var workflow = SoftwareDevelopmentWorkflow.Create(agent, agent, agent);
+
+        // Act
+        var attempt = await workflow.ExecuteAsync(new WorkflowInput("Run the task."));
+
+        // Assert
+        Assert.AreEqual(WorkflowAttemptStatus.Completed, attempt.Status);
+    }
+
+    [TestMethod]
     public async Task ExecuteAsync_ShouldRejectInvalidAgentOutput_WhenNoStructuredResultIsReturned()
     {
         // Arrange
